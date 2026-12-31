@@ -770,10 +770,10 @@ test('autostart.js: TASK_NAME, escapeXml, buildTaskXml, and safe dryRun paths', 
   }
 });
 
-test('package.json: v2.7.0 version, requireAdministrator manifest, asarUnpack PawnIO, pulseUpdater, and NSIS custom installer include', () => {
+test('package.json: v2.7.1 version, requireAdministrator manifest, asarUnpack PawnIO, pulseUpdater, and NSIS custom installer include', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-  assert.equal(pkg.version, '2.7.0');
+  assert.equal(pkg.version, '2.7.1');
   assert.ok(Array.isArray(pkg.build?.asarUnpack) && pkg.build.asarUnpack.includes('src/backend/pawnio/**'));
   assert.equal(pkg.build?.win?.requestedExecutionLevel, 'requireAdministrator');
   assert.equal(pkg.build?.nsis?.include, 'build/installer.nsh');
@@ -1462,8 +1462,14 @@ test('v2.7.0 updater.js: HTTPS domain allowlist, semver comparison, filename val
   // Config contract
   const cfg = updater.getUpdaterConfig();
   assert.equal(cfg.provider, 'github');
-  assert.equal(cfg.currentVersion, '2.7.0');
+  assert.equal(cfg.currentVersion, '2.7.1');
   assert.equal(typeof cfg.configured, 'boolean');
+
+  // Auto-popup instead of topbar update icon (v2.7.1)
+  const html = fs.readFileSync(path.join(SRC, 'renderer', 'index.html'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(SRC, 'renderer', 'app.js'), 'utf8');
+  assert.equal(html.includes('id="updateAvailPill"'), false, 'index.html must NOT show topbar updateAvailPill icon');
+  assert.ok(appSrc.includes('showUpdatePopupWhenIdle') && appSrc.includes('Você quer atualizar'), 'app.js must open automatic center-screen update popup');
 
   // Semver comparison
   assert.equal(updater.compareSemver('2.8.0', '2.7.0'), 1);
