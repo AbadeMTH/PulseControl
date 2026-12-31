@@ -337,7 +337,7 @@ function savePendingPatchNotes(meta) {
   }
 }
 
-function consumePendingPatchNotes() {
+function consumePendingPatchNotes(runningVersion) {
   const filePath = getPendingPatchNotesPath();
   try {
     if (!fs.existsSync(filePath)) {
@@ -351,6 +351,11 @@ function consumePendingPatchNotes() {
     }
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || !parsed.version) {
+      return { ok: true, hasNotes: false, patchNotes: null };
+    }
+    const current = String(runningVersion || getUpdaterConfig().currentVersion || '').trim();
+    if (current && compareSemver(current, parsed.version) < 0) {
+      // Update did not actually complete (still on older version) — do not show false Patch Notes
       return { ok: true, hasNotes: false, patchNotes: null };
     }
     return { ok: true, hasNotes: true, patchNotes: parsed };
@@ -497,46 +502,50 @@ function applyDownloadedUpdate(opts = {}) {
     sha256,
   });
 
-  // Helper PowerShell oculto: aguarda o app fechar, roda NSIS /S silenciosamente e reabre o PulseControl
-  const runnerPath = path.join(updatesDir, 'apply_silent_update.ps1');
+  // Helper cmd.exe oculto (evita bug do PowerShell 5.1 com detached+windowsHide):
+  // aguarda o app fechar, roda NSIS /S silenciosamente e reabre o PulseControl automaticamente.
+  const runnerPath = path.join(updatesDir, 'apply_silent_update.cmd');
+  const logPath = path.join(updatesDir, 'last_update.log');
   const scriptContent = [
-    'param([string]$SetupPath, [string]$TargetExe, [int]$ParentPid)',
-    '$ErrorActionPreference = "SilentlyContinue"',
-    'if ($ParentPid -gt 0) {',
-    '  try { Wait-Process -Id $ParentPid -Timeout 25 -ErrorAction SilentlyContinue } catch {}',
-    '}',
-    'Start-Sleep -Milliseconds 600',
-    'try {',
-    '  Start-Process -FilePath $SetupPath -ArgumentList "/S" -Wait -WindowStyle Hidden',
-    '} catch {}',
-    'Start-Sleep -Milliseconds 800',
-    'if ($TargetExe -and (Test-Path $TargetExe)) {',
-    '  try { Start-Process -FilePath $TargetExe } catch {}',
-    '}',
-    'try { Remove-Item -LiteralPath $SetupPath -Force -ErrorAction SilentlyContinue } catch {}',
-    'try { Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue } catch {}',
+    '@echo off',
+    'setlocal EnableExtensions',
+    'set "SETUP_PATH=%~1"',
+    'set "TARGET_EXE=%~2"',
+    'set "PARENT_PID=%~3"',
+    'set "LOG_FILE=%~4"',
+    'echo [%DATE% %TIME%] START pid=%PARENT_PID% setup="%SETUP_PATH%" > "%LOG_FILE%"',
+    'set /a WAIT_COUNT=0',
+    ':wait_loop',
+    'if "%PARENT_PID%"=="" goto run_setup',
+    'tasklist /FI "PID eq %PARENT_PID%" 2>nul | findstr /R /C:" %PARENT_PID% " >nul',
+    'if errorlevel 1 goto run_setup',
+    'set /a WAIT_COUNT+=1',
+    'if %WAIT_COUNT% GEQ 25 (',
+    '  taskkill /F /PID %PARENT_PID% >nul 2>&1',
+    '  goto run_setup',
+    ')',
+    'ping 127.0.0.1 -n 2 >nul',
+    'goto wait_loop',
+    ':run_setup',
+    'ping 127.0.0.1 -n 2 >nul',
+    'echo [%DATE% %TIME%] RUNNING_SILENT_SETUP >> "%LOG_FILE%"',
+    'start "" /WAIT "%SETUP_PATH%" /S',
+    'set "INST_RC=%ERRORLEVEL%"',
+    'echo [%DATE% %TIME%] SETUP_DONE rc=%INST_RC% >> "%LOG_FILE%"',
+    'ping 127.0.0.1 -n 2 >nul',
+    'if exist "%TARGET_EXE%" (',
+    '  echo [%DATE% %TIME%] RELAUNCHING "%TARGET_EXE%" >> "%LOG_FILE%"',
+    '  start "" "%TARGET_EXE%"',
+    ')',
+    'del /F /Q "%SETUP_PATH%" >nul 2>&1',
+    '(goto) 2>nul & del /F /Q "%~f0" >nul 2>&1',
   ].join('\r\n');
 
   fs.writeFileSync(runnerPath, scriptContent, 'utf8');
 
   const child = spawn(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-WindowStyle',
-      'Hidden',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-File',
-      runnerPath,
-      '-SetupPath',
-      resolvedSetup,
-      '-TargetExe',
-      targetExe,
-      '-ParentPid',
-      String(parentPid),
-    ],
+    'cmd.exe',
+    ['/d', '/c', runnerPath, resolvedSetup, targetExe, String(parentPid), logPath],
     {
       detached: true,
       stdio: 'ignore',

@@ -1,6 +1,6 @@
 {
   "name": "pulsecontrol",
-  "version": "2.7.4",
+  "version": "2.7.5",
   "description": "PulseControl - Otimizador, monitor e gerenciador local de Windows (100% offline, sem conta e sem bloqueio por computador)",
   "author": "PulseControl",
   "main": "src/main/main.js",

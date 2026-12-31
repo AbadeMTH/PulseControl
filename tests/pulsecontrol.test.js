@@ -770,10 +770,10 @@ test('autostart.js: TASK_NAME, escapeXml, buildTaskXml, and safe dryRun paths', 
   }
 });
 
-test('package.json: v2.7.4 version, requireAdministrator manifest, asarUnpack PawnIO, pulseUpdater, and NSIS custom installer include', () => {
+test('package.json: v2.7.5 version, requireAdministrator manifest, asarUnpack PawnIO, pulseUpdater, and NSIS custom installer include', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-  assert.equal(pkg.version, '2.7.4');
+  assert.equal(pkg.version, '2.7.5');
   assert.ok(Array.isArray(pkg.build?.asarUnpack) && pkg.build.asarUnpack.includes('src/backend/pawnio/**'));
   assert.equal(pkg.build?.win?.requestedExecutionLevel, 'requireAdministrator');
   assert.equal(pkg.build?.nsis?.include, 'build/installer.nsh');
@@ -1462,10 +1462,10 @@ test('v2.7.0 updater.js: HTTPS domain allowlist, semver comparison, filename val
   // Config contract
   const cfg = updater.getUpdaterConfig();
   assert.equal(cfg.provider, 'github');
-  assert.equal(cfg.currentVersion, '2.7.4');
+  assert.equal(cfg.currentVersion, '2.7.5');
   assert.equal(typeof cfg.configured, 'boolean');
 
-  // Auto-popup + silent update + formatted post-update Patch Notes (v2.7.4)
+  // Auto-popup + silent update + formatted post-update Patch Notes (v2.7.5)
   assert.equal(typeof updater.downloadUpdate, 'function');
   assert.equal(typeof updater.applyDownloadedUpdate, 'function');
   assert.equal(typeof updater.consumePendingPatchNotes, 'function');
@@ -1476,6 +1476,8 @@ test('v2.7.0 updater.js: HTTPS domain allowlist, semver comparison, filename val
 
   const html = fs.readFileSync(path.join(SRC, 'renderer', 'index.html'), 'utf8');
   const appSrc = fs.readFileSync(path.join(SRC, 'renderer', 'app.js'), 'utf8');
+  const updaterSrc = fs.readFileSync(path.join(BACKEND, 'updater.js'), 'utf8');
+  assert.ok(updaterSrc.includes('apply_silent_update.cmd') && updaterSrc.includes("'cmd.exe'"), 'updater.js must use detached cmd.exe runner (not PowerShell 5.1) for reliable silent updates');
   assert.equal(html.includes('id="updateAvailPill"'), false, 'index.html must NOT show topbar updateAvailPill icon');
   assert.ok(appSrc.includes('showUpdatePopupWhenIdle') && appSrc.includes('Você quer atualizar'), 'app.js must open automatic center-screen update popup');
   assert.ok(appSrc.includes('openRestartToUpdateModal') && appSrc.includes('Será necessário reiniciar o aplicativo'), 'app.js must prompt before restarting to apply silent update');
