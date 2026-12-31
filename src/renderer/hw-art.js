@@ -703,6 +703,88 @@
     return `<div class="seg-pill-bar" role="img" aria-label="Barra segmentada de uso">${pillsHtml.join('')}</div>`;
   }
 
+  /**
+   * Pro-esports wireless gaming mouse SVG (superlight aerodynamic silhouette,
+   * split L/R triggers, notched scroll wheel, side thumb buttons, DPI LED,
+   * and subtle PulseControl palm emblem).
+   */
+  function gamingMouse(opts = {}) {
+    const optimized = Boolean(opts && opts.optimized);
+    const accent = optimized ? '#10b981' : '#1a9dff';
+    const accentHi = optimized ? '#34d399' : '#38bdf8';
+    const shellId = nextId('ms_sh');
+    const rimId = nextId('ms_rm');
+    const glowId = nextId('ms_gl');
+    const wheelId = nextId('ms_wh');
+
+    return `
+      <svg viewBox="0 0 120 144" width="96" height="115" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block;flex-shrink:0;">
+        <defs>
+          <linearGradient id="${shellId}" x1="24" y1="10" x2="96" y2="134" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#27364f" />
+            <stop offset="45%" stop-color="#152033" />
+            <stop offset="100%" stop-color="#0b1220" />
+          </linearGradient>
+          <linearGradient id="${rimId}" x1="60" y1="8" x2="60" y2="136" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="${accentHi}" stop-opacity="0.85" />
+            <stop offset="55%" stop-color="#3b5375" stop-opacity="0.65" />
+            <stop offset="100%" stop-color="${accent}" stop-opacity="0.75" />
+          </linearGradient>
+          <radialGradient id="${glowId}" cx="50%" cy="84%" r="48%">
+            <stop offset="0%" stop-color="${accent}" stop-opacity="0.32" />
+            <stop offset="100%" stop-color="${accent}" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="${wheelId}" x1="55" y1="26" x2="65" y2="50" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#334155" />
+            <stop offset="50%" stop-color="#0f172a" />
+            <stop offset="100%" stop-color="#334155" />
+          </linearGradient>
+        </defs>
+
+        <!-- Subtle Rear Underglow -->
+        <ellipse cx="60" cy="126" rx="34" ry="12" fill="url(#${glowId})" />
+
+        <!-- Left Side Thumb Buttons (M4 / M5) -->
+        <path d="M22.5 52 C20 52 19 54 19 56.5 L19 67.5 C19 69.5 20.3 71 22.5 71 Z" fill="#1e293b" stroke="${accent}" stroke-opacity="0.55" stroke-width="1" />
+        <path d="M22 74 C19.8 74 18.8 75.6 18.8 77.8 L18.8 87.5 C18.8 89.6 20.2 91 22.5 91 Z" fill="#1e293b" stroke="#475569" stroke-width="1" />
+
+        <!-- Main Sculpted Mouse Shell -->
+        <path d="M60 10 C79 10 92 20 95 40 C97.5 56 97 73 95 92 C92.5 117 81 134 60 134 C39 134 27.5 117 25 92 C23 73 22.5 56 25 40 C28 20 41 10 60 10 Z"
+          fill="url(#${shellId})" stroke="url(#${rimId})" stroke-width="1.8" />
+
+        <!-- Inner Contour Highlight -->
+        <path d="M60 14.5 C76 14.5 87.5 23 90.2 41 C92.3 55 92 71 90.2 89 C88 111 78.2 128 60 128 C41.8 128 32 111 29.8 89 C28 71 27.7 55 29.8 41 C32.5 23 44 14.5 60 14.5 Z"
+          fill="none" stroke="#93c5fd" stroke-opacity="0.12" stroke-width="1" />
+
+        <!-- Split Primary Click Seams (LMB / RMB) -->
+        <path d="M26 56 Q43 60 55 57.5" stroke="#0a101d" stroke-width="1.8" stroke-linecap="round" />
+        <path d="M94 56 Q77 60 65 57.5" stroke="#0a101d" stroke-width="1.8" stroke-linecap="round" />
+        <path d="M60 11 L60 25" stroke="#0a101d" stroke-width="2" />
+
+        <!-- Scroll Wheel Well -->
+        <rect x="53.5" y="24" width="13" height="28" rx="6.5" fill="#070d18" stroke="#334155" stroke-width="1" />
+        <!-- Luminous Scroll Rim -->
+        <rect x="55" y="26.5" width="10" height="23" rx="5" fill="url(#${wheelId})" stroke="${accent}" stroke-width="1.35" />
+        <!-- Scroll Wheel Tread Notches -->
+        <line x1="56.5" y1="31.5" x2="63.5" y2="31.5" stroke="#64748b" stroke-width="1.1" stroke-linecap="round" />
+        <line x1="56.5" y1="35.5" x2="63.5" y2="35.5" stroke="#64748b" stroke-width="1.1" stroke-linecap="round" />
+        <line x1="56.5" y1="39.5" x2="63.5" y2="39.5" stroke="#64748b" stroke-width="1.1" stroke-linecap="round" />
+        <line x1="56.5" y1="43.5" x2="63.5" y2="43.5" stroke="#64748b" stroke-width="1.1" stroke-linecap="round" />
+
+        <!-- DPI Button & Luminous Status LED -->
+        <rect x="57.5" y="56" width="5" height="9" rx="2.5" fill="#0f172a" stroke="#475569" stroke-width="0.9" />
+        <circle cx="60" cy="60.5" r="1.6" fill="${accentHi}" />
+
+        <!-- PulseControl Heartbeat Emblem on Palm Rest -->
+        <path d="M44 96 H50 L53.5 87 L58 106 L62.5 83 L66.5 98 L69.5 96 H76"
+          stroke="${accentHi}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+
+        <!-- Rear Light Strip Accent -->
+        <path d="M43 125.5 Q60 132 77 125.5" stroke="${accent}" stroke-width="2.2" stroke-linecap="round" opacity="0.88" />
+      </svg>
+    `;
+  }
+
   window.PulseArt = {
     cpuChip,
     gpuCard,
@@ -714,6 +796,7 @@
     storageArt,
     motherboard,
     monitor,
+    gamingMouse,
     miniGauge,
     segmentedBar,
   };
