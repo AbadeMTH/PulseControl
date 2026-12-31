@@ -585,7 +585,7 @@
         mount.innerHTML = `
           <div class="tweaks-hero-card">
             <div class="tweaks-hero-left">
-              ${A.renderScoreRing(pct, 'Windows', 96)}
+              ${A.renderScoreRing(pct, 'Windows', 104)}
               <div class="tweaks-hero-info">
                 <h2 class="tweaks-hero-title">${esc(heroHeadline)}</h2>
                 <p class="tweaks-hero-sub">${esc(heroSub)}</p>

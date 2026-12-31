@@ -127,10 +127,13 @@
 
   function renderScoreRing(percent, label = 'Otimização', size = 136, opts = {}) {
     const clamped = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
-    const stroke = 9;
+    const isCompact = size <= 112;
+    const stroke = isCompact ? 7 : 9;
     const radius = (size - stroke) / 2;
     const circumference = 2 * Math.PI * radius;
     const offset = circumference - (clamped / 100) * circumference;
+    const valueFontSize = isCompact ? Math.round(size * 0.2) : 28;
+    const labelFontSize = isCompact ? 10 : 11;
     const color = opts && opts.invertColor
       ? clamped >= 85
         ? 'var(--status-err)'
@@ -152,9 +155,9 @@
             stroke-dasharray="${circumference.toFixed(2)}"
             stroke-dashoffset="${offset.toFixed(2)}" />
         </svg>
-        <div class="score-ring-center">
-          <div class="score-ring-value tabular">${clamped}%</div>
-          <div class="score-ring-label">${escapeHtml(label)}</div>
+        <div class="score-ring-center" style="padding:0 ${Math.round(stroke + 5)}px;">
+          <div class="score-ring-value tabular" style="font-size:${valueFontSize}px;">${clamped}%</div>
+          <div class="score-ring-label" style="font-size:${labelFontSize}px;">${escapeHtml(label)}</div>
         </div>
       </div>
     `;
@@ -228,7 +231,7 @@
 
   // Global App State
   const state = {
-    appInfo: { name: 'PulseControl', version: '2.7.5', isAdmin: false, dataDir: '' },
+    appInfo: { name: 'PulseControl', version: '2.7.6', isAdmin: false, dataDir: '' },
     settings: {
       dryRun: false,
       autoRestorePoint: true,
@@ -776,7 +779,7 @@
     }
 
     const verEl = document.getElementById('sidebarVersion');
-    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.5'}`;
+    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.6'}`;
 
     applySettingsToChrome();
     renderAdminBadge();
@@ -1360,7 +1363,7 @@
   function openUpdateModal(info) {
     if (!info) return;
     const latest = info.latestVersion || '';
-    const current = info.currentVersion || state.appInfo.version || '2.7.5';
+    const current = info.currentVersion || state.appInfo.version || '2.7.6';
     const notes = String(info.releaseNotes || '').trim();
     const sizeText = info.assetSizeBytes ? formatBytes(info.assetSizeBytes) : '';
     const shaBadge = info.expectedSha256
@@ -1411,7 +1414,7 @@
       if (!data || !data.hasNotes || !data.patchNotes) return false;
 
       const pn = data.patchNotes;
-      const ver = pn.version || state.appInfo.version || '2.7.5';
+      const ver = pn.version || state.appInfo.version || '2.7.6';
       const fromVer = pn.fromVersion ? `v${pn.fromVersion} → ` : '';
 
       // Verifica se ainda precisa adicionar exclusão no Windows Defender
