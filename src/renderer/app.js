@@ -228,7 +228,7 @@
 
   // Global App State
   const state = {
-    appInfo: { name: 'PulseControl', version: '2.7.1', isAdmin: false, dataDir: '' },
+    appInfo: { name: 'PulseControl', version: '2.7.2', isAdmin: false, dataDir: '' },
     settings: {
       dryRun: false,
       autoRestorePoint: true,
@@ -776,7 +776,7 @@
     }
 
     const verEl = document.getElementById('sidebarVersion');
-    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.1'}`;
+    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.2'}`;
 
     applySettingsToChrome();
     renderAdminBadge();
@@ -1197,7 +1197,7 @@
   function openUpdateModal(info) {
     if (!info) return;
     const latest = info.latestVersion || '';
-    const current = info.currentVersion || state.appInfo.version || '2.7.1';
+    const current = info.currentVersion || state.appInfo.version || '2.7.2';
     const notes = String(info.releaseNotes || '').trim();
     const sizeText = info.assetSizeBytes ? formatBytes(info.assetSizeBytes) : '';
     const shaBadge = info.expectedSha256

@@ -130,27 +130,42 @@
           <div id="clkErrorBox" class="callout callout-red hidden" style="margin-top:14px;"></div>
         </div>
 
-        <!-- Diagnostic KPIs -->
-        <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin-bottom:16px;">
-          <div class="card kpi-card">
-            <div class="kpi-label">Diferença (Offset)</div>
-            <div id="clkOffsetVal" class="kpi-value tabular">—</div>
-            <div id="clkOffsetMeta" class="kpi-sub">Tolerância ideal: ±2,0 s</div>
+        <!-- Diagnostic Cards (4-column responsive grid) -->
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px;">
+          <div class="card" style="padding:16px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);">Diferença de horário</span>
+              <span style="color:var(--accent);display:inline-flex;">${A.icon('clock', 15)}</span>
+            </div>
+            <div id="clkOffsetVal" class="tabular" style="font-size:22px;font-weight:700;line-height:1.2;color:var(--text-primary);">—</div>
+            <div id="clkOffsetMeta" style="font-size:12px;color:var(--text-secondary);line-height:1.4;">Tolerância ideal: ±2,0 s</div>
           </div>
-          <div class="card kpi-card">
-            <div class="kpi-label">Fonte Consultada</div>
-            <div id="clkSourceVal" class="kpi-value" style="font-size:15px;line-height:1.3;">—</div>
-            <div id="clkSourceMeta" class="kpi-sub">NTP UDP 123 / HTTP fallback</div>
+
+          <div class="card" style="padding:16px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);">Servidor oficial</span>
+              <span style="color:var(--accent);display:inline-flex;">${A.icon('globe', 15)}</span>
+            </div>
+            <div id="clkSourceVal" class="mono" style="font-size:15px;font-weight:700;line-height:1.3;color:var(--text-primary);word-break:break-word;">—</div>
+            <div id="clkSourceMeta" style="font-size:12px;color:var(--text-secondary);line-height:1.4;">NTP.br / Cloudflare / HTTP</div>
           </div>
-          <div class="card kpi-card">
-            <div class="kpi-label">Fuso Horário</div>
-            <div id="clkTzVal" class="kpi-value" style="font-size:14px;line-height:1.35;">—</div>
-            <div id="clkTzMeta" class="kpi-sub">Configuração regional do Windows</div>
+
+          <div class="card" style="padding:16px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);">Fuso horário</span>
+              <span style="color:var(--accent);display:inline-flex;">${A.icon('info', 15)}</span>
+            </div>
+            <div id="clkTzVal" style="font-size:15px;font-weight:700;line-height:1.3;color:var(--text-primary);word-break:break-word;">—</div>
+            <div id="clkTzMeta" style="font-size:12px;color:var(--text-secondary);line-height:1.4;">Configuração regional do Windows</div>
           </div>
-          <div class="card kpi-card">
-            <div class="kpi-label">Serviço w32time &amp; BIOS</div>
-            <div id="clkSvcVal" class="kpi-value" style="font-size:15px;line-height:1.3;">—</div>
-            <div id="clkSvcMeta" class="kpi-sub">Relógio da placa-mãe</div>
+
+          <div class="card" style="padding:16px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);">Serviço do Windows</span>
+              <span style="color:var(--accent);display:inline-flex;">${A.icon('wrench', 15)}</span>
+            </div>
+            <div id="clkSvcVal" style="font-size:15px;font-weight:700;line-height:1.3;color:var(--text-primary);">—</div>
+            <div id="clkSvcMeta" style="font-size:12px;color:var(--text-secondary);line-height:1.4;">Relógio da placa-mãe</div>
           </div>
         </div>
 
@@ -269,7 +284,7 @@
         offsetVal.textContent = formatOffsetHuman(lastCheck.offsetMs);
         offsetVal.style.color =
           st === 'ok' ? 'var(--status-ok)' : st === 'warn' ? 'var(--status-warn)' : 'var(--status-err)';
-        offsetMeta.textContent = `Protocolo: ${lastCheck.protocol} · RTT ${lastCheck.rttMs} ms`;
+        offsetMeta.textContent = `Via ${lastCheck.protocol} · Latência ${lastCheck.rttMs} ms`;
 
         sourceVal.textContent = lastCheck.host || lastCheck.source || '—';
         sourceMeta.textContent = lastCheck.source || 'Servidor oficial';
@@ -278,10 +293,9 @@
         tzMeta.textContent = (lastCheck.timezone && lastCheck.timezone.iana) || 'Fuso do sistema';
 
         const svc = lastCheck.w32time || {};
-        svcVal.textContent = `${svc.statusText || '—'} (${svc.startType || '?'})`;
-        svcMeta.textContent = lastCheck.utcBiosClock
-          ? 'BIOS em modo UTC (Dual-boot Linux)'
-          : 'BIOS em modo Horário Local (padrão Windows)';
+        svcVal.textContent = svc.statusText || '—';
+        const biosMode = lastCheck.utcBiosClock ? 'BIOS UTC (Dual-boot)' : 'BIOS Horário Local';
+        svcMeta.textContent = `w32time (${svc.startType || '?'}) · ${biosMode}`;
 
         updateLiveClocks();
       }
