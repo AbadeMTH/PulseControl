@@ -228,7 +228,7 @@
 
   // Global App State
   const state = {
-    appInfo: { name: 'PulseControl', version: '2.7.0', isAdmin: false, dataDir: '' },
+    appInfo: { name: 'PulseControl', version: '2.7.1', isAdmin: false, dataDir: '' },
     settings: {
       dryRun: false,
       autoRestorePoint: true,
@@ -776,7 +776,7 @@
     }
 
     const verEl = document.getElementById('sidebarVersion');
-    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.0'}`;
+    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.1'}`;
 
     applySettingsToChrome();
     renderAdminBadge();
@@ -1197,7 +1197,7 @@
   function openUpdateModal(info) {
     if (!info) return;
     const latest = info.latestVersion || '';
-    const current = info.currentVersion || state.appInfo.version || '2.7.0';
+    const current = info.currentVersion || state.appInfo.version || '2.7.1';
     const notes = String(info.releaseNotes || '').trim();
     const sizeText = info.assetSizeBytes ? formatBytes(info.assetSizeBytes) : '';
     const shaBadge = info.expectedSha256
@@ -1205,10 +1205,13 @@
       : `<span class="badge badge-muted">HTTPS oficial GitHub</span>`;
 
     openInfoModal({
-      title: `Nova versão disponível: v${latest}`,
-      subtitle: `Versão instalada: v${current}${sizeText ? ` · Tamanho: ${sizeText}` : ''}`,
+      title: `Nova atualização disponível (v${latest})`,
+      subtitle: `Você quer atualizar o PulseControl agora? · Instalada: v${current}${sizeText ? ` · ${sizeText}` : ''}`,
       bodyHtml: `
         <div class="stack-sm">
+          <div style="font-size:13.5px;color:var(--text-primary);line-height:1.5;">
+            Uma versão mais recente do <strong>PulseControl</strong> foi encontrada. O instalador oficial será baixado com segurança via HTTPS, validado por SHA-256 e executado automaticamente preservando todas as suas configurações locais.
+          </div>
           <div class="row-between" style="flex-wrap:wrap;gap:8px;padding:10px 12px;border-radius:10px;background:var(--bg-card-2);border:1px solid var(--border-subtle);">
             <div style="font-size:12.5px;color:var(--text-secondary);">
               Canal oficial: <strong class="mono" style="color:var(--text-primary);">${escapeHtml(info.channel || 'GitHub Releases')}</strong>
@@ -1218,13 +1221,13 @@
           ${
             notes
               ? `<div style="max-height:220px;overflow-y:auto;padding:12px;border-radius:10px;background:var(--bg-card-2);border:1px solid var(--border-subtle);font-size:12.5px;color:var(--text-secondary);white-space:pre-wrap;line-height:1.5;">${escapeHtml(notes)}</div>`
-              : `<div style="font-size:13px;color:var(--text-secondary);">O instalador oficial será baixado com segurança via HTTPS e executado automaticamente para atualizar o PulseControl preservando todas as suas configurações locais.</div>`
+              : ''
           }
         </div>
       `,
       footerHtml: `
-        <button class="btn btn-ghost" data-close-modal="1" type="button">Depois</button>
-        <button class="btn btn-primary" id="updateInstallNowBtn" type="button">${icon('apps', 15)} Baixar e atualizar agora</button>
+        <button class="btn btn-ghost" data-close-modal="1" type="button">Agora não</button>
+        <button class="btn btn-primary" id="updateInstallNowBtn" type="button">${icon('apps', 15)} Sim, atualizar agora</button>
       `,
       onMount: ({ footerEl, close }) => {
         const btn = footerEl.querySelector('#updateInstallNowBtn');
@@ -1243,7 +1246,27 @@
     });
   }
 
-  let latestUpdateInfo = null;
+  let updatePromptShown = false;
+  function hasOpenModal() {
+    const ids = ['infoModalOverlay', 'taskModalOverlay', 'confirmModalOverlay'];
+    return ids.some((id) => {
+      const el = document.getElementById(id);
+      return el && !el.classList.contains('hidden');
+    });
+  }
+
+  function showUpdatePopupWhenIdle(info, retriesLeft = 10) {
+    if (!info || updatePromptShown) return;
+    if (hasOpenModal()) {
+      if (retriesLeft > 0) {
+        setTimeout(() => showUpdatePopupWhenIdle(info, retriesLeft - 1), 3000);
+      }
+      return;
+    }
+    updatePromptShown = true;
+    openUpdateModal(info);
+  }
+
   async function maybeCheckAppUpdates() {
     try {
       if (!window.pulse || typeof window.pulse.checkAppUpdates !== 'function') return null;
@@ -1251,15 +1274,7 @@
       const data = res && res.ok ? res.data : null;
       if (!data || !data.configured || !data.updateAvailable) return data;
 
-      latestUpdateInfo = data;
-      const pill = document.getElementById('updateAvailPill');
-      const label = document.getElementById('updateAvailLabel');
-      if (pill && label) {
-        label.textContent = `Atualizar v${data.latestVersion}`;
-        pill.title = `Nova versão v${data.latestVersion} disponível — clique para ver novidades e atualizar`;
-        pill.classList.remove('hidden');
-        pill.onclick = () => openUpdateModal(latestUpdateInfo);
-      }
+      showUpdatePopupWhenIdle(data);
       return data;
     } catch {
       return null;
