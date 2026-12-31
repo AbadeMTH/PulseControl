@@ -1926,19 +1926,65 @@ function registerIpcHandlers() {
     return await getBackend('updater').checkForUpdates();
   });
 
-  handleIpc(IPC.UPDATER_INSTALL, async (_e, payload) => {
+  handleIpc(IPC.UPDATER_DOWNLOAD, async (_e, payload) => {
     const dryRun = typeof payload.dryRun === 'boolean' ? payload.dryRun : currentSettings.dryRun;
-    const ctx = createTaskContext(payload.taskId, 'updater-install');
+    const ctx = createTaskContext(payload.taskId, 'updater-download');
     try {
-      const result = await getBackend('updater').downloadAndInstallUpdate({
+      const result = await getBackend('updater').downloadUpdate({
         dryRun,
         onLog: (line, level, progress) => ctx.sendLog(line, level || 'info', progress),
         signal: ctx.signal,
       });
       ctx.finish(
         !!(result && result.ok !== false),
-        result?.updated
-          ? `Instalador v${result.latestVersion} iniciado! Fechando o PulseControl para concluir...`
+        result?.downloaded
+          ? `Download da v${result.latestVersion} concluído e validado!`
+          : 'PulseControl já está atualizado.'
+      );
+      return { ...result, taskId: ctx.taskId, dryRun };
+    } catch (err) {
+      ctx.sendLog(`Erro: ${err.message}`, 'error', 100);
+      ctx.finish(false, err.message);
+      throw err;
+    }
+  });
+
+  handleIpc(IPC.UPDATER_APPLY_SILENT, async (_e, payload) => {
+    const dryRun = typeof payload.dryRun === 'boolean' ? payload.dryRun : currentSettings.dryRun;
+    const result = getBackend('updater').applyDownloadedUpdate({
+      ...payload,
+      dryRun,
+      exePath: app.getPath('exe'),
+      parentPid: process.pid,
+    });
+    if (result && result.shouldQuit && !dryRun) {
+      setTimeout(() => {
+        isQuitting = true;
+        app.quit();
+      }, 300);
+    }
+    return result;
+  });
+
+  handleIpc(IPC.UPDATER_CONSUME_PATCH_NOTES, async () => {
+    return getBackend('updater').consumePendingPatchNotes();
+  });
+
+  handleIpc(IPC.UPDATER_INSTALL, async (_e, payload) => {
+    const dryRun = typeof payload.dryRun === 'boolean' ? payload.dryRun : currentSettings.dryRun;
+    const ctx = createTaskContext(payload.taskId, 'updater-install');
+    try {
+      const result = await getBackend('updater').downloadAndInstallUpdate({
+        dryRun,
+        exePath: app.getPath('exe'),
+        parentPid: process.pid,
+        onLog: (line, level, progress) => ctx.sendLog(line, level || 'info', progress),
+        signal: ctx.signal,
+      });
+      ctx.finish(
+        !!(result && result.ok !== false),
+        result?.shouldQuit
+          ? `Instalando v${result.latestVersion} silenciosamente em segundo plano...`
           : dryRun
             ? 'Simulação de atualização concluída.'
             : 'PulseControl já está atualizado.'
@@ -1947,7 +1993,7 @@ function registerIpcHandlers() {
         setTimeout(() => {
           isQuitting = true;
           app.quit();
-        }, 1200);
+        }, 400);
       }
       return { ...result, taskId: ctx.taskId, dryRun };
     } catch (err) {

@@ -304,11 +304,69 @@ async function checkForUpdates() {
   };
 }
 
+function getUpdatesDir() {
+  return path.join(winutil.getDataDir(), 'updates');
+}
+
+function getPendingPatchNotesPath() {
+  return path.join(winutil.getDataDir(), 'pending_patch_notes.json');
+}
+
+function savePendingPatchNotes(meta) {
+  try {
+    const filePath = getPendingPatchNotesPath();
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(
+      filePath,
+      JSON.stringify(
+        {
+          version: String(meta.version || '').trim(),
+          fromVersion: String(meta.fromVersion || '').trim(),
+          releaseName: String(meta.releaseName || '').trim(),
+          releaseNotes: String(meta.releaseNotes || '').trim(),
+          sha256: String(meta.sha256 || '').trim(),
+          updatedAt: new Date().toISOString(),
+        },
+        null,
+        2
+      ),
+      'utf8'
+    );
+  } catch {
+    // non-fatal
+  }
+}
+
+function consumePendingPatchNotes() {
+  const filePath = getPendingPatchNotesPath();
+  try {
+    if (!fs.existsSync(filePath)) {
+      return { ok: true, hasNotes: false, patchNotes: null };
+    }
+    const raw = fs.readFileSync(filePath, 'utf8');
+    try {
+      fs.unlinkSync(filePath);
+    } catch {
+      // ignore unlink error
+    }
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || !parsed.version) {
+      return { ok: true, hasNotes: false, patchNotes: null };
+    }
+    return { ok: true, hasNotes: true, patchNotes: parsed };
+  } catch {
+    try {
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    } catch {}
+    return { ok: true, hasNotes: false, patchNotes: null };
+  }
+}
+
 /**
- * Baixa o instalador oficial do GitHub Releases, valida integridade SHA-256 (se publicado)
- * e inicia a atualização segura.
+ * Baixa o instalador oficial em segundo plano e valida integridade SHA-256,
+ * SEM abrir o instalador ainda (para confirmar reinício com o usuário).
  */
-async function downloadAndInstallUpdate(opts = {}) {
+async function downloadUpdate(opts = {}) {
   const dryRun = Boolean(opts.dryRun);
   const onLog = typeof opts.onLog === 'function' ? opts.onLog : () => {};
   const signal = opts.signal || null;
@@ -320,21 +378,36 @@ async function downloadAndInstallUpdate(opts = {}) {
   }
   if (!info.updateAvailable || !info.downloadUrl || !SAFE_SETUP_NAME_RE.test(info.assetName)) {
     onLog(`PulseControl já está na versão mais recente (v${info.currentVersion}).`, 'success', 100);
-    return { ok: true, updated: false, currentVersion: info.currentVersion, latestVersion: info.latestVersion };
+    return {
+      ok: true,
+      downloaded: false,
+      currentVersion: info.currentVersion,
+      latestVersion: info.latestVersion,
+    };
   }
 
   assertAllowedHttpsUrl(info.downloadUrl);
 
-  const updatesDir = path.join(winutil.getDataDir(), 'updates');
+  const updatesDir = getUpdatesDir();
   const destPath = path.join(updatesDir, path.basename(info.assetName));
 
   if (dryRun) {
     onLog(`[Simulação] Baixaria ${info.assetName} de ${info.channel} para ${destPath}`, 'info', 60);
     if (info.expectedSha256) {
-      onLog(`[Simulação] Validaria SHA-256: ${info.expectedSha256}`, 'info', 85);
+      onLog(`[Simulação] Validaria SHA-256: ${info.expectedSha256}`, 'info', 90);
     }
-    onLog('[Simulação] Executaria o instalador oficial para atualizar o PulseControl.', 'success', 100);
-    return { ok: true, dryRun: true, updated: false, latestVersion: info.latestVersion, destPath };
+    onLog('[Simulação] Download concluído — aguardando confirmação de reinício.', 'success', 100);
+    return {
+      ok: true,
+      dryRun: true,
+      downloaded: true,
+      currentVersion: info.currentVersion,
+      latestVersion: info.latestVersion,
+      releaseName: info.releaseName,
+      releaseNotes: info.releaseNotes,
+      destPath,
+      sha256: info.expectedSha256 || '',
+    };
   }
 
   fs.mkdirSync(updatesDir, { recursive: true });
@@ -344,14 +417,14 @@ async function downloadAndInstallUpdate(opts = {}) {
     userAgent: `PulseControl/${info.currentVersion}`,
     signal,
     onProgress: (pct, dl, total) => {
-      const barPct = 10 + Math.round((pct / 100) * 75);
+      const barPct = 10 + Math.round((pct / 100) * 78);
       onLog(`Download: ${pct}% (${winutil.humanSize(dl)} / ${winutil.humanSize(total)})`, 'info', barPct);
     },
   });
 
-  onLog('Verificando integridade SHA-256 do instalador...', 'info', 88);
+  onLog('Verificando integridade SHA-256 do instalador...', 'info', 92);
   const actualSha256 = await computeFileSha256(destPath);
-  onLog(`SHA-256 calculado: ${actualSha256}`, 'info', 92);
+  onLog(`SHA-256 calculado: ${actualSha256}`, 'info', 96);
 
   if (info.expectedSha256 && actualSha256 !== info.expectedSha256) {
     try { fs.unlinkSync(destPath); } catch {}
@@ -360,22 +433,146 @@ async function downloadAndInstallUpdate(opts = {}) {
     );
   }
   if (info.expectedSha256) {
-    onLog('Assinatura de integridade SHA-256 verificada com sucesso!', 'success', 95);
+    onLog('Assinatura de integridade SHA-256 verificada com sucesso!', 'success', 100);
   }
 
-  onLog('Iniciando instalador oficial da nova versão...', 'success', 98);
-  const child = spawn(destPath, [], { detached: true, stdio: 'ignore' });
+  return {
+    ok: true,
+    dryRun: false,
+    downloaded: true,
+    currentVersion: info.currentVersion,
+    latestVersion: info.latestVersion,
+    releaseName: info.releaseName,
+    releaseNotes: info.releaseNotes,
+    destPath,
+    sha256: actualSha256,
+  };
+}
+
+/**
+ * Executa a atualização silenciosa (/S no NSIS) em segundo plano após o app fechar
+ * e reabre o PulseControl automaticamente ao concluir, gravando os Patch Notes para exibir na reabertura.
+ */
+function applyDownloadedUpdate(opts = {}) {
+  const dryRun = Boolean(opts.dryRun);
+  const destPath = String(opts.destPath || '').trim();
+  const latestVersion = String(opts.latestVersion || '').trim();
+  const currentVersion = String(opts.currentVersion || getUpdaterConfig().currentVersion).trim();
+  const releaseName = String(opts.releaseName || `PulseControl v${latestVersion}`).trim();
+  const releaseNotes = String(opts.releaseNotes || '').trim();
+  const sha256 = String(opts.sha256 || '').trim();
+  const targetExe = String(opts.exePath || process.execPath).trim();
+  const parentPid = Number(opts.parentPid) || process.pid;
+
+  if (dryRun) {
+    return {
+      ok: true,
+      dryRun: true,
+      shouldQuit: false,
+      latestVersion,
+      message: '[Simulação] Instalaria silenciosamente (/S) e reiniciaria o PulseControl.',
+    };
+  }
+
+  const updatesDir = path.resolve(getUpdatesDir());
+  const resolvedSetup = path.resolve(destPath);
+  const baseName = path.basename(resolvedSetup);
+
+  if (!resolvedSetup.toLowerCase().startsWith(updatesDir.toLowerCase() + path.sep)) {
+    throw new Error('Caminho do instalador fora da pasta segura de atualizações.');
+  }
+  if (!SAFE_SETUP_NAME_RE.test(baseName)) {
+    throw new Error('Nome de arquivo do instalador não autorizado.');
+  }
+  if (!fs.existsSync(resolvedSetup)) {
+    throw new Error('Instalador baixado não encontrado. Tente baixar novamente.');
+  }
+
+  // Salva os patch notes para serem exibidos assim que a nova versão abrir
+  savePendingPatchNotes({
+    version: latestVersion,
+    fromVersion: currentVersion,
+    releaseName,
+    releaseNotes,
+    sha256,
+  });
+
+  // Helper PowerShell oculto: aguarda o app fechar, roda NSIS /S silenciosamente e reabre o PulseControl
+  const runnerPath = path.join(updatesDir, 'apply_silent_update.ps1');
+  const scriptContent = [
+    'param([string]$SetupPath, [string]$TargetExe, [int]$ParentPid)',
+    '$ErrorActionPreference = "SilentlyContinue"',
+    'if ($ParentPid -gt 0) {',
+    '  try { Wait-Process -Id $ParentPid -Timeout 25 -ErrorAction SilentlyContinue } catch {}',
+    '}',
+    'Start-Sleep -Milliseconds 600',
+    'try {',
+    '  Start-Process -FilePath $SetupPath -ArgumentList "/S" -Wait -WindowStyle Hidden',
+    '} catch {}',
+    'Start-Sleep -Milliseconds 800',
+    'if ($TargetExe -and (Test-Path $TargetExe)) {',
+    '  try { Start-Process -FilePath $TargetExe } catch {}',
+    '}',
+    'try { Remove-Item -LiteralPath $SetupPath -Force -ErrorAction SilentlyContinue } catch {}',
+    'try { Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue } catch {}',
+  ].join('\r\n');
+
+  fs.writeFileSync(runnerPath, scriptContent, 'utf8');
+
+  const child = spawn(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-WindowStyle',
+      'Hidden',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      runnerPath,
+      '-SetupPath',
+      resolvedSetup,
+      '-TargetExe',
+      targetExe,
+      '-ParentPid',
+      String(parentPid),
+    ],
+    {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    }
+  );
   child.unref();
 
   return {
     ok: true,
     dryRun: false,
-    updated: true,
     shouldQuit: true,
-    latestVersion: info.latestVersion,
-    destPath,
-    sha256: actualSha256,
+    latestVersion,
+    destPath: resolvedSetup,
   };
+}
+
+/**
+ * Compatibilidade: baixa e aplica silenciosamente em uma chamada.
+ */
+async function downloadAndInstallUpdate(opts = {}) {
+  const dl = await downloadUpdate(opts);
+  if (!dl.downloaded || dl.dryRun) {
+    return { ...dl, updated: false };
+  }
+  return applyDownloadedUpdate({
+    destPath: dl.destPath,
+    latestVersion: dl.latestVersion,
+    currentVersion: dl.currentVersion,
+    releaseName: dl.releaseName,
+    releaseNotes: dl.releaseNotes,
+    sha256: dl.sha256,
+    exePath: opts.exePath,
+    parentPid: opts.parentPid,
+    dryRun: false,
+  });
 }
 
 module.exports = {
@@ -383,6 +580,9 @@ module.exports = {
   compareSemver,
   assertAllowedHttpsUrl,
   checkForUpdates,
+  downloadUpdate,
+  applyDownloadedUpdate,
+  consumePendingPatchNotes,
   downloadAndInstallUpdate,
   SAFE_SETUP_NAME_RE,
 };

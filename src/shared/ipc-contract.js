@@ -89,6 +89,9 @@ const IPC = {
   // Atualizações do PulseControl (GitHub Releases público, zero credenciais, SHA-256)
   UPDATER_CONFIG: 'updater:config',
   UPDATER_CHECK: 'updater:check',
+  UPDATER_DOWNLOAD: 'updater:download',
+  UPDATER_APPLY_SILENT: 'updater:apply-silent',
+  UPDATER_CONSUME_PATCH_NOTES: 'updater:consume-patch-notes',
   UPDATER_INSTALL: 'updater:install',
 
   // Hardware, Check-up, Monitor & Display
