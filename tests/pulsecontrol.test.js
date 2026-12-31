@@ -770,10 +770,10 @@ test('autostart.js: TASK_NAME, escapeXml, buildTaskXml, and safe dryRun paths', 
   }
 });
 
-test('package.json: v2.7.7 version, requireAdministrator manifest, asarUnpack PawnIO, pulseUpdater, and NSIS custom installer include', () => {
+test('package.json: v2.7.8 version, requireAdministrator manifest, asarUnpack PawnIO, pulseUpdater, and NSIS custom installer include', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-  assert.equal(pkg.version, '2.7.7');
+  assert.equal(pkg.version, '2.7.8');
   assert.ok(Array.isArray(pkg.build?.asarUnpack) && pkg.build.asarUnpack.includes('src/backend/pawnio/**'));
   assert.equal(pkg.build?.win?.requestedExecutionLevel, 'requireAdministrator');
   assert.equal(pkg.build?.nsis?.include, 'build/installer.nsh');
@@ -1462,10 +1462,10 @@ test('v2.7.0 updater.js: HTTPS domain allowlist, semver comparison, filename val
   // Config contract
   const cfg = updater.getUpdaterConfig();
   assert.equal(cfg.provider, 'github');
-  assert.equal(cfg.currentVersion, '2.7.7');
+  assert.equal(cfg.currentVersion, '2.7.8');
   assert.equal(typeof cfg.configured, 'boolean');
 
-  // Auto-popup + silent update + formatted post-update Patch Notes (v2.7.7)
+  // Auto-popup + silent update + formatted post-update Patch Notes (v2.7.8)
   assert.equal(typeof updater.downloadUpdate, 'function');
   assert.equal(typeof updater.applyDownloadedUpdate, 'function');
   assert.equal(typeof updater.consumePendingPatchNotes, 'function');
