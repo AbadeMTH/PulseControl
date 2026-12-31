@@ -1,0 +1,84 @@
+{
+  "name": "pulsecontrol",
+  "version": "2.7.0",
+  "description": "PulseControl - Otimizador, monitor e gerenciador local de Windows (100% offline, sem conta e sem bloqueio por computador)",
+  "author": "PulseControl",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.js",
+    "build:setup": "electron-builder --win nsis --x64"
+  },
+  "keywords": [
+    "windows",
+    "optimizer",
+    "tweaks",
+    "gaming",
+    "system-utility",
+    "electron"
+  ],
+  "license": "MIT",
+  "pulseUpdater": {
+    "provider": "github",
+    "owner": "AbadeMTH",
+    "repo": "PulseControl"
+  },
+  "build": {
+    "appId": "com.pulsecontrol.app",
+    "productName": "PulseControl",
+    "copyright": "PulseControl (MIT License)",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!tests/**",
+      "!**/*.test.js"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "src/backend/pawnio/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "PulseControl-Setup-${version}-x64.${ext}",
+      "requestedExecutionLevel": "requireAdministrator",
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PulseControl",
+      "uninstallDisplayName": "PulseControl ${version}",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "include": "build/installer.nsh",
+      "language": "1046",
+      "installerLanguages": [
+        "pt_BR",
+        "en_US"
+      ]
+    }
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.18.0"
+  }
+}

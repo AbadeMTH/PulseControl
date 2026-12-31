@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';" />
+  <title>PulseControl Overlay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: 'Segoe UI', system-ui, sans-serif; color: #f1f5f9; }
+    #wrap { display: inline-flex; flex-direction: column; transform-origin: top left; }
+    #dragBanner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 3px 10px;
+      margin-bottom: 4px;
+      border-radius: 7px;
+      background: rgba(26, 157, 255, 0.92);
+      color: #ffffff;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      -webkit-app-region: drag;
+      cursor: move;
+    }
+    #wrap.drag-mode #dragBanner { display: flex; }
+    #wrap.drag-mode #hud { -webkit-app-region: drag; border-color: rgba(26, 157, 255, 0.75); }
+    #hud {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: rgba(9, 13, 22, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      contain: layout style paint;
+    }
+    #wrap[data-layout="vertical"] #hud {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 5px;
+      min-width: 176px;
+      padding: 8px 11px;
+    }
+    .item { display: inline-flex; align-items: baseline; gap: 5px; font-size: 12px; line-height: 1.2; contain: layout style paint; }
+    #wrap[data-layout="vertical"] .item { justify-content: space-between; }
+    .item.hidden { display: none; }
+    .lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; color: #94a3b8; }
+    .val { font-weight: 700; color: #f8fafc; min-width: 3ch; text-align: right; }
+    #v-net { min-width: 8ch; }
+    .c-cpu { color: #38bdf8; }
+    .c-gpu { color: #34d399; }
+    .c-ram { color: #a78bfa; }
+    .c-tmp { color: #fbbf24; }
+    .c-net { color: #60a5fa; }
+  </style>
+</head>
+<body>
+  <div id="wrap" data-layout="horizontal">
+    <div id="dragBanner"><span>Destravado — Arraste para mover</span><span>⋮⋮</span></div>
+    <div id="hud">
+      <div class="item" data-m="cpu"><span class="lbl c-cpu">CPU</span><span class="val" id="v-cpu">--%</span></div>
+      <div class="item" data-m="cpuTemp"><span class="lbl c-tmp">CPU°</span><span class="val" id="v-cpuTemp">--°C</span></div>
+      <div class="item" data-m="gpu"><span class="lbl c-gpu">GPU</span><span class="val" id="v-gpu">--%</span></div>
+      <div class="item" data-m="gpuTemp"><span class="lbl c-tmp">GPU°</span><span class="val" id="v-gpuTemp">--°C</span></div>
+      <div class="item" data-m="vram"><span class="lbl c-gpu">VRAM</span><span class="val" id="v-vram">--</span></div>
+      <div class="item" data-m="ram"><span class="lbl c-ram">RAM</span><span class="val" id="v-ram">--</span></div>
+      <div class="item hidden" data-m="net"><span class="lbl c-net">REDE</span><span class="val" id="v-net">--</span></div>
+    </div>
+  </div>
+  <script defer src="./overlay.js"></script>
+</body>
+</html>

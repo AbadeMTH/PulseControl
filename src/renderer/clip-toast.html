@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';" />
+  <title>PulseControl Toast</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .osd-wrap {
+      padding: 8px;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-end;
+    }
+    .osd-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 16px;
+      border-radius: 12px;
+      background: rgba(14, 17, 23, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-left: 3.5px solid #22c55e;
+      color: #f4f6f9;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+      min-width: 260px;
+      max-width: 340px;
+      animation: osdIn 180ms ease-out forwards;
+    }
+    .osd-card.is-rec { border-left-color: #ef4444; }
+    .osd-card.is-info { border-left-color: #1a9dff; }
+    .osd-card.is-exit {
+      animation: osdOut 240ms ease-in forwards;
+    }
+    .osd-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: rgba(34, 197, 94, 0.16);
+      color: #22c55e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .osd-card.is-rec .osd-icon {
+      background: rgba(239, 68, 68, 0.16);
+      color: #ef4444;
+    }
+    .osd-card.is-info .osd-icon {
+      background: rgba(26, 157, 255, 0.16);
+      color: #1a9dff;
+    }
+    .osd-body {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .osd-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .osd-sub {
+      font-size: 11.8px;
+      color: #9ba5b5;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    @keyframes osdIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+    @keyframes osdOut {
+      from { opacity: 1; }
+      to   { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="osd-wrap">
+    <div id="osdCard" class="osd-card">
+      <div id="osdIcon" class="osd-icon">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <div class="osd-body">
+        <div id="osdTitle" class="osd-title">Clipe salvo!</div>
+        <div id="osdSub" class="osd-sub">PulseControl Clips</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const title = params.get('title') || 'Clipe salvo!';
+      const sub = params.get('sub') || 'PulseControl Clips';
+      const kind = params.get('kind') || 'ok';
+      const card = document.getElementById('osdCard');
+      const iconEl = document.getElementById('osdIcon');
+      document.getElementById('osdTitle').textContent = title;
+      document.getElementById('osdSub').textContent = sub;
+      if (kind === 'rec') {
+        card.classList.add('is-rec');
+        iconEl.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>';
+      } else if (kind === 'info') {
+        card.classList.add('is-info');
+        iconEl.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>';
+      }
+      setTimeout(function () {
+        card.classList.add('is-exit');
+      }, 2800);
+    })();
+  </script>
+</body>
+</html>

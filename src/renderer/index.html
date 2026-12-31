@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark" data-accent="blue">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: file:; font-src 'self' data:;"
+  />
+  <title>PulseControl</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Custom Frameless Titlebar -->
+    <header class="titlebar">
+      <div class="titlebar-brand">
+        <button id="sidebarToggleBtn" class="title-icon-btn" type="button" title="Recolher ou expandir menu lateral" aria-label="Alternar menu lateral">
+          <span data-icon="sidebar" data-icon-size="16"></span>
+        </button>
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+            <rect x="2" y="2" width="20" height="20" rx="5.5" fill="var(--accent)" fill-opacity="0.14" stroke="var(--accent)" stroke-width="1.75" />
+            <path d="M5.5 12.4h2.9l1.8-4.2 2.8 8.2 2-4h3.5" stroke="var(--accent)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <span class="brand-title">PulseControl</span>
+      </div>
+
+      <div class="titlebar-actions">
+        <!-- Update Available Pill (only shown when a newer GitHub Release exists) -->
+        <button id="updateAvailPill" class="title-pill bg-task-pill is-done-ok hidden" type="button" title="Nova versão do PulseControl disponível — clique para atualizar">
+          <span class="bg-task-dot"></span>
+          <span id="updateAvailLabel" class="bg-task-label">Nova versão</span>
+        </button>
+
+        <!-- Background Task Pill (visible when a long task runs/finishes in background) -->
+        <button id="bgTaskPill" class="title-pill bg-task-pill hidden" type="button" title="Clique para reabrir a janela de progresso da tarefa">
+          <span class="bg-task-dot"></span>
+          <span id="bgTaskPillLabel" class="bg-task-label">Tarefa em andamento</span>
+        </button>
+
+        <!-- Quick Search Trigger (Ctrl+K) -->
+        <button id="quickSearchBtn" class="title-pill" type="button" title="Busca rápida de abas e ajustes (Ctrl+K)">
+          <span class="title-pill-icon" data-icon="search" data-icon-size="13"></span>
+          <span>Buscar</span>
+          <span class="mono" style="opacity:0.65;font-size:10.5px;margin-left:2px;">Ctrl+K</span>
+        </button>
+
+        <!-- Global Dry-Run / Simulation Toggle (subtle when inactive, highlighted only when active) -->
+        <button id="dryRunToggleBtn" class="title-pill dryrun-pill" type="button" title="Ativar ou desativar Modo Simulação (Dry-Run) — nenhuma alteração real é feita no Windows">
+          <span class="pill-indicator"></span>
+          <span id="dryRunLabel">Simulação</span>
+        </button>
+
+        <!-- Admin Privilege Status Button -->
+        <button id="adminBadgeBtn" class="title-pill admin-pill" type="button" title="Status de privilégios do Windows">
+          <span id="adminShieldIcon" class="title-pill-icon" data-icon="shield" data-icon-size="13"></span>
+          <span id="adminBadgeLabel">Verificando...</span>
+        </button>
+
+        <!-- Native-Style Window Controls -->
+        <div class="window-controls">
+          <button id="winMinBtn" class="win-btn" type="button" title="Minimizar" aria-label="Minimizar">
+            <svg width="11" height="11" viewBox="0 0 12 12"><line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.35" /></svg>
+          </button>
+          <button id="winMaxBtn" class="win-btn" type="button" title="Maximizar / Restaurar" aria-label="Maximizar">
+            <svg width="11" height="11" viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1" fill="none" stroke="currentColor" stroke-width="1.25" /></svg>
+          </button>
+          <button id="winCloseBtn" class="win-btn win-close" type="button" title="Fechar" aria-label="Fechar">
+            <svg width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" /></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Body -->
+    <div class="app-body">
+      <!-- Collapsible Sidebar Navigation -->
+      <aside class="sidebar" id="appSidebar" aria-label="Navegação principal">
+        <nav class="sidebar-nav" id="sidebarNav">
+          <div class="nav-group">
+            <div class="nav-group-label">Principal</div>
+            <button class="nav-item active" data-page="dashboard" type="button" title="Painel">
+              <span class="nav-tile tile-blue"><span class="nav-icon" data-icon="home" data-icon-size="16"></span></span>
+              <span class="nav-text">Painel</span>
+            </button>
+            <button class="nav-item" data-page="mypc" type="button" title="Meu PC">
+              <span class="nav-tile tile-blue"><span class="nav-icon" data-icon="cpu" data-icon-size="16"></span></span>
+              <span class="nav-text">Meu PC</span>
+            </button>
+            <button class="nav-item" data-page="checkup" type="button" title="Check-up">
+              <span class="nav-tile tile-blue"><span class="nav-icon" data-icon="shield" data-icon-size="16"></span></span>
+              <span class="nav-text">Check-up</span>
+            </button>
+            <button class="nav-item" data-page="memory" type="button" title="Memória">
+              <span class="nav-tile tile-blue"><span class="nav-icon" data-icon="ram" data-icon-size="16"></span></span>
+              <span class="nav-text">Memória</span>
+            </button>
+            <button class="nav-item" data-page="overlay" type="button" title="Overlay de jogo">
+              <span class="nav-tile tile-blue"><span class="nav-icon" data-icon="overlay" data-icon-size="16"></span></span>
+              <span class="nav-text">Overlay de jogo</span>
+            </button>
+            <button class="nav-item" data-page="repair" type="button" title="Manutenção">
+              <span class="nav-tile tile-blue"><span class="nav-icon" data-icon="wrench" data-icon-size="16"></span></span>
+              <span class="nav-text">Manutenção</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <div class="nav-group-label">Otimizar</div>
+            <button class="nav-item" data-page="tweaks" type="button" title="Windows">
+              <span class="nav-tile tile-emerald"><span class="nav-icon" data-icon="tweaks" data-icon-size="16"></span></span>
+              <span class="nav-text">Windows</span>
+            </button>
+            <button class="nav-item" data-page="tweaks_mouse" type="button" title="Mouse">
+              <span class="nav-tile tile-emerald"><span class="nav-icon" data-icon="mouse" data-icon-size="16"></span></span>
+              <span class="nav-text">Mouse</span>
+            </button>
+            <button class="nav-item" data-page="tweaks_keyboard" type="button" title="Teclado">
+              <span class="nav-tile tile-emerald"><span class="nav-icon" data-icon="keyboard" data-icon-size="16"></span></span>
+              <span class="nav-text">Teclado</span>
+            </button>
+            <button class="nav-item" data-page="tweaks_gpu" type="button" title="GPU">
+              <span class="nav-tile tile-emerald"><span class="nav-icon" data-icon="gpu" data-icon-size="16"></span></span>
+              <span class="nav-text">GPU</span>
+            </button>
+            <button class="nav-item" data-page="debloat" type="button" title="Debloat">
+              <span class="nav-tile tile-emerald"><span class="nav-icon" data-icon="debloat" data-icon-size="16"></span></span>
+              <span class="nav-text">Debloat</span>
+            </button>
+            <button class="nav-item" data-page="cleanup" type="button" title="Limpeza">
+              <span class="nav-tile tile-emerald"><span class="nav-icon" data-icon="clean" data-icon-size="16"></span></span>
+              <span class="nav-text">Limpeza</span>
+            </button>
+            <button class="nav-item" data-page="startup" type="button" title="Inicialização">
+              <span class="nav-tile tile-emerald"><span class="nav-icon" data-icon="startup" data-icon-size="16"></span></span>
+              <span class="nav-text">Inicialização</span>
+            </button>
+            <button class="nav-item" data-page="profiles" type="button" title="Perfis">
+              <span class="nav-tile tile-emerald"><span class="nav-icon" data-icon="bolt" data-icon-size="16"></span></span>
+              <span class="nav-text">Perfis</span>
+            </button>
+            <button class="nav-item" data-page="games" type="button" title="Jogos">
+              <span class="nav-tile tile-emerald"><span class="nav-icon" data-icon="gamepad" data-icon-size="16"></span></span>
+              <span class="nav-text">Jogos</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <div class="nav-group-label">Ferramentas</div>
+            <button class="nav-item" data-page="apps" type="button" title="Instalar apps">
+              <span class="nav-tile tile-indigo"><span class="nav-icon" data-icon="apps" data-icon-size="16"></span></span>
+              <span class="nav-text">Instalar apps</span>
+            </button>
+            <button class="nav-item" data-page="uninstaller" type="button" title="Desinstalador Completo">
+              <span class="nav-tile tile-indigo"><span class="nav-icon" data-icon="uninstall" data-icon-size="16"></span></span>
+              <span class="nav-text">Desinstalador</span>
+            </button>
+            <button class="nav-item" data-page="defender_ai" type="button" title="Defender &amp; IA">
+              <span class="nav-tile tile-indigo"><span class="nav-icon" data-icon="lock" data-icon-size="16"></span></span>
+              <span class="nav-text">Defender &amp; IA</span>
+            </button>
+            <button class="nav-item" data-page="colors" type="button" title="Cores da tela">
+              <span class="nav-tile tile-indigo"><span class="nav-icon" data-icon="palette" data-icon-size="16"></span></span>
+              <span class="nav-text">Cores da tela</span>
+            </button>
+            <button class="nav-item" data-page="clips" type="button" title="Clipes">
+              <span class="nav-tile tile-indigo"><span class="nav-icon" data-icon="video" data-icon-size="16"></span></span>
+              <span class="nav-text">Clipes</span>
+            </button>
+            <button class="nav-item" data-page="mouse_test" type="button" title="Teste do mouse">
+              <span class="nav-tile tile-indigo"><span class="nav-icon" data-icon="mouse" data-icon-size="16"></span></span>
+              <span class="nav-text">Teste do mouse</span>
+            </button>
+            <button class="nav-item" data-page="monitor_test" type="button" title="Teste de monitor">
+              <span class="nav-tile tile-indigo"><span class="nav-icon" data-icon="monitor" data-icon-size="16"></span></span>
+              <span class="nav-text">Teste de monitor</span>
+            </button>
+            <button class="nav-item" data-page="network" type="button" title="Rede">
+              <span class="nav-tile tile-indigo"><span class="nav-icon" data-icon="network" data-icon-size="16"></span></span>
+              <span class="nav-text">Rede</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <div class="nav-group-label">Sistema</div>
+            <button class="nav-item" data-page="drivers" type="button" title="Drivers do Sistema">
+              <span class="nav-tile tile-slate"><span class="nav-icon" data-icon="driver" data-icon-size="16"></span></span>
+              <span class="nav-text">Drivers</span>
+            </button>
+            <button class="nav-item" data-page="clock" type="button" title="Relógio e Hora">
+              <span class="nav-tile tile-slate"><span class="nav-icon" data-icon="clock" data-icon-size="16"></span></span>
+              <span class="nav-text">Relógio e Hora</span>
+            </button>
+            <button class="nav-item" data-page="history" type="button" title="Histórico &amp; Restaurar">
+              <span class="nav-tile tile-slate"><span class="nav-icon" data-icon="history" data-icon-size="16"></span></span>
+              <span class="nav-text">Histórico &amp; Restaurar</span>
+            </button>
+            <button class="nav-item" data-page="settings" type="button" title="Configurações">
+              <span class="nav-tile tile-slate"><span class="nav-icon" data-icon="settings" data-icon-size="16"></span></span>
+              <span class="nav-text">Configurações</span>
+            </button>
+          </div>
+        </nav>
+
+        <div class="sidebar-footer">
+          <button id="themeToggleBtn" class="sidebar-theme-btn" type="button" title="Alternar entre Tema Escuro e Tema Claro">
+            <span id="themeToggleIcon" class="sidebar-theme-icon" data-icon="sun" data-icon-size="16"></span>
+            <span id="themeToggleLabel" class="theme-toggle-label">Tema Claro</span>
+          </button>
+          <div class="sidebar-version-row">
+            <span class="sidebar-version-meta">100% Local</span>
+            <span id="sidebarVersion" class="footer-version tabular">v2.7.0</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Page Viewport -->
+      <main class="main-content" id="mainContent">
+        <div id="dryRunBanner" class="dryrun-banner hidden">
+          <span class="banner-dot"></span>
+          <span><strong>Modo Simulação (Dry-Run) ativo:</strong> nenhuma alteração real será aplicada ao registro, serviços ou arquivos.</span>
+          <button id="dryRunBannerDisable" class="btn btn-xs btn-ghost" type="button">Voltar ao Modo Real</button>
+        </div>
+        <div id="pageRoot" class="page-root"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Global Live Task Execution Modal -->
+  <div id="taskModalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+    <div class="modal-card modal-task">
+      <div class="modal-header">
+        <div>
+          <h3 id="taskModalTitle" class="modal-title">Executando operação...</h3>
+          <p id="taskModalSubtitle" class="modal-subtitle">Acompanhe o progresso em tempo real</p>
+        </div>
+        <span id="taskStatusPill" class="badge badge-cyan">Em andamento</span>
+      </div>
+
+      <div class="task-progress-wrap">
+        <div class="progress-track">
+          <div id="taskProgressBar" class="progress-fill" style="width: 8%"></div>
+        </div>
+        <span id="taskProgressPct" class="progress-pct tabular">8%</span>
+      </div>
+
+      <div id="taskLogBox" class="terminal-log" aria-live="polite"></div>
+
+      <div id="taskSummaryBox" class="task-summary hidden"></div>
+
+      <div class="modal-footer">
+        <button id="taskBgBtn" class="btn btn-secondary" type="button" title="Minimizar esta janela e continuar usando o PulseControl enquanto a tarefa roda">Fazer em segundo plano</button>
+        <button id="taskCancelBtn" class="btn btn-danger-soft" type="button">Cancelar</button>
+        <button id="taskCloseBtn" class="btn btn-primary" type="button" disabled>Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Info / Form Modal -->
+  <div id="infoModalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-info" id="infoModalCard">
+      <div class="modal-header">
+        <div>
+          <h3 id="infoModalTitle" class="modal-title"></h3>
+          <p id="infoModalSubtitle" class="modal-subtitle"></p>
+        </div>
+        <button id="infoModalCloseX" class="icon-btn" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div id="infoModalBody" class="modal-body"></div>
+      <div id="infoModalFooter" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Global Confirm Modal -->
+  <div id="confirmModalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-confirm">
+      <div class="modal-header">
+        <h3 id="confirmModalTitle" class="modal-title">Confirmar ação</h3>
+      </div>
+      <div id="confirmModalBody" class="modal-body"></div>
+      <div class="modal-footer">
+        <button id="confirmCancelBtn" class="btn btn-ghost" type="button">Cancelar</button>
+        <button id="confirmOkBtn" class="btn btn-primary" type="button">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- Page Modules & Main App Orchestrator -->
+  <script defer src="./app.js"></script>
+  <script defer src="./hw-art.js"></script>
+  <script defer src="./pages/dashboard.js"></script>
+  <script defer src="./pages/mypc.js"></script>
+  <script defer src="./pages/profiles.js"></script>
+  <script defer src="./pages/tweaks.js"></script>
+  <script defer src="./pages/tweaks-device.js"></script>
+  <script defer src="./pages/defender-ai.js"></script>
+  <script defer src="./pages/colors.js"></script>
+  <script defer src="./pages/overlay.js"></script>
+  <script defer src="./pages/clips.js"></script>
+  <script defer src="./pages/mouse-test.js"></script>
+  <script defer src="./pages/monitor-test.js"></script>
+  <script defer src="./pages/games.js"></script>
+  <script defer src="./pages/memory.js"></script>
+  <script defer src="./pages/cleanup.js"></script>
+  <script defer src="./pages/debloat.js"></script>
+  <script defer src="./pages/startup.js"></script>
+  <script defer src="./pages/apps.js"></script>
+  <script defer src="./pages/checkup.js"></script>
+  <script defer src="./pages/network.js"></script>
+  <script defer src="./pages/repair.js"></script>
+  <script defer src="./pages/uninstaller.js"></script>
+  <script defer src="./pages/drivers.js"></script>
+  <script defer src="./pages/clock.js"></script>
+  <script defer src="./pages/history.js"></script>
+  <script defer src="./pages/settings.js"></script>
+</body>
+</html>

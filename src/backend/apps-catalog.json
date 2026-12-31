@@ -1,0 +1,492 @@
+[
+  {
+    "id": "chrome",
+    "name": "Google Chrome",
+    "wingetId": "Google.Chrome",
+    "category": "navegadores",
+    "categoryLabel": "Navegadores",
+    "description": "Navegador rápido e amplamente compatível desenvolvido pelo Google.",
+    "link": "https://www.google.com/chrome/",
+    "favorite": true
+  },
+  {
+    "id": "brave",
+    "name": "Brave Browser",
+    "wingetId": "Brave.Brave",
+    "category": "navegadores",
+    "categoryLabel": "Navegadores",
+    "description": "Navegador baseado em Chromium com bloqueador nativo de anúncios e rastreadores.",
+    "link": "https://brave.com/",
+    "favorite": true
+  },
+  {
+    "id": "firefox",
+    "name": "Mozilla Firefox",
+    "wingetId": "Mozilla.Firefox",
+    "category": "navegadores",
+    "categoryLabel": "Navegadores",
+    "description": "Navegador de código aberto focado em privacidade e motor Gecko independente.",
+    "link": "https://www.mozilla.org/firefox/",
+    "favorite": true
+  },
+  {
+    "id": "zen",
+    "name": "Zen Browser",
+    "wingetId": "Zen-Team.Zen-Browser",
+    "category": "navegadores",
+    "categoryLabel": "Navegadores",
+    "description": "Navegador moderno baseado no Firefox com abas verticais e foco em produtividade.",
+    "link": "https://zen-browser.app/",
+    "favorite": false
+  },
+  {
+    "id": "operagx",
+    "name": "Opera GX",
+    "wingetId": "Opera.OperaGX",
+    "category": "navegadores",
+    "categoryLabel": "Navegadores",
+    "description": "Navegador com limitadores integrados de RAM, CPU e banda de rede.",
+    "link": "https://www.opera.com/gx",
+    "favorite": false
+  },
+  {
+    "id": "vivaldi",
+    "name": "Vivaldi",
+    "wingetId": "Vivaldi.Vivaldi",
+    "category": "navegadores",
+    "categoryLabel": "Navegadores",
+    "description": "Navegador altamente personalizável com pilha de abas e painel lateral.",
+    "link": "https://vivaldi.com/",
+    "favorite": false
+  },
+  {
+    "id": "steam",
+    "name": "Steam",
+    "wingetId": "Valve.Steam",
+    "category": "jogos",
+    "categoryLabel": "Jogos",
+    "description": "Principal plataforma de jogos para PC da Valve.",
+    "link": "https://store.steampowered.com/",
+    "favorite": true
+  },
+  {
+    "id": "epic",
+    "name": "Epic Games Launcher",
+    "wingetId": "EpicGames.EpicGamesLauncher",
+    "category": "jogos",
+    "categoryLabel": "Jogos",
+    "description": "Loja e inicializador de jogos da Epic Games (Fortnite, Unreal Engine e jogos grátis).",
+    "link": "https://store.epicgames.com/",
+    "favorite": true
+  },
+  {
+    "id": "battlenet",
+    "name": "Battle.net",
+    "wingetId": "Blizzard.BattleNet",
+    "category": "jogos",
+    "categoryLabel": "Jogos",
+    "description": "Inicializador oficial dos jogos da Blizzard e Activision.",
+    "link": "https://www.blizzard.com/apps/battle.net/desktop",
+    "favorite": false
+  },
+  {
+    "id": "ea-app",
+    "name": "EA App",
+    "wingetId": "ElectronicArts.EADesktop",
+    "category": "jogos",
+    "categoryLabel": "Jogos",
+    "description": "Plataforma oficial da Electronic Arts para PC.",
+    "link": "https://www.ea.com/ea-app",
+    "favorite": false
+  },
+  {
+    "id": "ubisoft",
+    "name": "Ubisoft Connect",
+    "wingetId": "Ubisoft.Connect",
+    "category": "jogos",
+    "categoryLabel": "Jogos",
+    "description": "Inicializador e gerenciamento de biblioteca para jogos da Ubisoft.",
+    "link": "https://ubisoftconnect.com/",
+    "favorite": false
+  },
+  {
+    "id": "gog",
+    "name": "GOG Galaxy",
+    "wingetId": "GOG.Galaxy",
+    "category": "jogos",
+    "categoryLabel": "Jogos",
+    "description": "Cliente oficial da GOG para jogos sem DRM e biblioteca unificada.",
+    "link": "https://www.gog.com/galaxy",
+    "favorite": false
+  },
+  {
+    "id": "heroic",
+    "name": "Heroic Games Launcher",
+    "wingetId": "HeroicGamesLauncher.HeroicGamesLauncher",
+    "category": "jogos",
+    "categoryLabel": "Jogos",
+    "description": "Inicializador leve e open-source para bibliotecas Epic, GOG e Amazon Games.",
+    "link": "https://heroicgameslauncher.com/",
+    "favorite": false
+  },
+  {
+    "id": "playnite",
+    "name": "Playnite",
+    "wingetId": "Playnite.Playnite",
+    "category": "jogos",
+    "categoryLabel": "Jogos",
+    "description": "Gerenciador de biblioteca open-source que reúne todas as lojas e emuladores.",
+    "link": "https://playnite.link/",
+    "favorite": false
+  },
+  {
+    "id": "discord",
+    "name": "Discord",
+    "wingetId": "Discord.Discord",
+    "category": "comunicacao",
+    "categoryLabel": "Comunicação",
+    "description": "Chat de voz, vídeo e texto para comunidades e jogos.",
+    "link": "https://discord.com/",
+    "favorite": true
+  },
+  {
+    "id": "telegram",
+    "name": "Telegram Desktop",
+    "wingetId": "Telegram.TelegramDesktop",
+    "category": "comunicacao",
+    "categoryLabel": "Comunicação",
+    "description": "Mensageiro rápido e leve sincronizado na nuvem.",
+    "link": "https://desktop.telegram.org/",
+    "favorite": false
+  },
+  {
+    "id": "whatsapp",
+    "name": "WhatsApp Desktop",
+    "wingetId": "9NKSQGP7F2NH",
+    "category": "comunicacao",
+    "categoryLabel": "Comunicação",
+    "description": "Aplicativo oficial do WhatsApp para Windows.",
+    "link": "https://www.whatsapp.com/download",
+    "favorite": false
+  },
+  {
+    "id": "teamspeak",
+    "name": "TeamSpeak 3 Client",
+    "wingetId": "TeamSpeakSystems.TeamSpeakClient",
+    "category": "comunicacao",
+    "categoryLabel": "Comunicação",
+    "description": "Comunicação por voz de baixíssima latência e consumo mínimo de CPU.",
+    "link": "https://www.teamspeak.com/",
+    "favorite": false
+  },
+  {
+    "id": "slack",
+    "name": "Slack",
+    "wingetId": "SlackTechnologies.Slack",
+    "category": "comunicacao",
+    "categoryLabel": "Comunicação",
+    "description": "Plataforma de comunicação e colaboração para equipes.",
+    "link": "https://slack.com/",
+    "favorite": false
+  },
+  {
+    "id": "vscode",
+    "name": "Visual Studio Code",
+    "wingetId": "Microsoft.VisualStudioCode",
+    "category": "desenvolvimento",
+    "categoryLabel": "Desenvolvimento",
+    "description": "Editor de código leve, extensível e multiplataforma da Microsoft.",
+    "link": "https://code.visualstudio.com/",
+    "favorite": true
+  },
+  {
+    "id": "git",
+    "name": "Git",
+    "wingetId": "Git.Git",
+    "category": "desenvolvimento",
+    "categoryLabel": "Desenvolvimento",
+    "description": "Sistema distribuído de controle de versão essencial para desenvolvimento.",
+    "link": "https://git-scm.com/",
+    "favorite": true
+  },
+  {
+    "id": "nodejs",
+    "name": "Node.js LTS",
+    "wingetId": "OpenJS.NodeJS.LTS",
+    "category": "desenvolvimento",
+    "categoryLabel": "Desenvolvimento",
+    "description": "Ambiente de execução JavaScript (versão de suporte de longo prazo) com npm.",
+    "link": "https://nodejs.org/",
+    "favorite": true
+  },
+  {
+    "id": "python",
+    "name": "Python 3.12",
+    "wingetId": "Python.Python.3.12",
+    "category": "desenvolvimento",
+    "categoryLabel": "Desenvolvimento",
+    "description": "Linguagem de programação versátil para automação, IA e desenvolvimento web.",
+    "link": "https://www.python.org/",
+    "favorite": true
+  },
+  {
+    "id": "winterminal",
+    "name": "Windows Terminal",
+    "wingetId": "Microsoft.WindowsTerminal",
+    "category": "desenvolvimento",
+    "categoryLabel": "Desenvolvimento",
+    "description": "Terminal moderno com abas, GPU acelerada e suporte a PowerShell, CMD e WSL.",
+    "link": "https://github.com/microsoft/terminal",
+    "favorite": false
+  },
+  {
+    "id": "docker",
+    "name": "Docker Desktop",
+    "wingetId": "Docker.DockerDesktop",
+    "category": "desenvolvimento",
+    "categoryLabel": "Desenvolvimento",
+    "description": "Ambiente completo para criação e execução de contêineres no Windows.",
+    "link": "https://www.docker.com/products/docker-desktop/",
+    "favorite": false
+  },
+  {
+    "id": "postman",
+    "name": "Postman",
+    "wingetId": "Postman.Postman",
+    "category": "desenvolvimento",
+    "categoryLabel": "Desenvolvimento",
+    "description": "Ferramenta para testar, documentar e depurar APIs REST e GraphQL.",
+    "link": "https://www.postman.com/",
+    "favorite": false
+  },
+  {
+    "id": "dbeaver",
+    "name": "DBeaver Community",
+    "wingetId": "dbeaver.dbeaver",
+    "category": "desenvolvimento",
+    "categoryLabel": "Desenvolvimento",
+    "description": "Cliente SQL universal open-source para PostgreSQL, MySQL, SQLite e outros.",
+    "link": "https://dbeaver.io/",
+    "favorite": false
+  },
+  {
+    "id": "spotify",
+    "name": "Spotify",
+    "wingetId": "Spotify.Spotify",
+    "category": "multimidia",
+    "categoryLabel": "Multimídia",
+    "description": "Streaming de música e podcasts (versão desktop tradicional).",
+    "link": "https://www.spotify.com/",
+    "favorite": true
+  },
+  {
+    "id": "obs",
+    "name": "OBS Studio",
+    "wingetId": "OBSProject.OBSStudio",
+    "category": "multimidia",
+    "categoryLabel": "Multimídia",
+    "description": "Software gratuito e open-source líder para gravação de tela e transmissões ao vivo.",
+    "link": "https://obsproject.com/",
+    "favorite": true
+  },
+  {
+    "id": "vlc",
+    "name": "VLC Media Player",
+    "wingetId": "VideoLAN.VLC",
+    "category": "multimidia",
+    "categoryLabel": "Multimídia",
+    "description": "Reprodutor multimídia universal capaz de abrir praticamente qualquer formato de áudio e vídeo.",
+    "link": "https://www.videolan.org/vlc/",
+    "favorite": true
+  },
+  {
+    "id": "audacity",
+    "name": "Audacity",
+    "wingetId": "Audacity.Audacity",
+    "category": "multimidia",
+    "categoryLabel": "Multimídia",
+    "description": "Editor e gravador de áudio multipista gratuito e open-source.",
+    "link": "https://www.audacityteam.org/",
+    "favorite": false
+  },
+  {
+    "id": "handbrake",
+    "name": "HandBrake",
+    "wingetId": "HandBrake.HandBrake",
+    "category": "multimidia",
+    "categoryLabel": "Multimídia",
+    "description": "Conversor e compressor de vídeos open-source com aceleração por hardware.",
+    "link": "https://handbrake.fr/",
+    "favorite": false
+  },
+  {
+    "id": "paintnet",
+    "name": "Paint.NET",
+    "wingetId": "dotPDN.PaintDotNet",
+    "category": "multimidia",
+    "categoryLabel": "Multimídia",
+    "description": "Editor de imagens leve e rápido para Windows com suporte a camadas.",
+    "link": "https://www.getpaint.net/",
+    "favorite": false
+  },
+  {
+    "id": "gimp",
+    "name": "GIMP",
+    "wingetId": "GIMP.GIMP.2",
+    "category": "multimidia",
+    "categoryLabel": "Multimídia",
+    "description": "Editor avançado de imagens e manipulação fotográfica de código aberto.",
+    "link": "https://www.gimp.org/",
+    "favorite": false
+  },
+  {
+    "id": "hwinfo",
+    "name": "HWiNFO",
+    "wingetId": "REALiX.HWiNFO",
+    "category": "ferramentas-pro",
+    "categoryLabel": "Ferramentas Pro",
+    "description": "Análise profunda de hardware e monitoramento preciso de sensores em tempo real.",
+    "link": "https://www.hwinfo.com/",
+    "favorite": true
+  },
+  {
+    "id": "gpuz",
+    "name": "GPU-Z",
+    "wingetId": "TechPowerUp.GPU-Z",
+    "category": "ferramentas-pro",
+    "categoryLabel": "Ferramentas Pro",
+    "description": "Utilitário leve para diagnóstico detalhado e sensores da placa de vídeo.",
+    "link": "https://www.techpowerup.com/gpuz/",
+    "favorite": true
+  },
+  {
+    "id": "cpuz",
+    "name": "CPU-Z",
+    "wingetId": "CPUID.CPU-Z",
+    "category": "ferramentas-pro",
+    "categoryLabel": "Ferramentas Pro",
+    "description": "Informações completas sobre processador, placa-mãe, memória RAM e SPD/XMP.",
+    "link": "https://www.cpuid.com/softwares/cpu-z.html",
+    "favorite": false
+  },
+  {
+    "id": "afterburner",
+    "name": "MSI Afterburner",
+    "wingetId": "Guru3D.Afterburner",
+    "category": "ferramentas-pro",
+    "categoryLabel": "Ferramentas Pro",
+    "description": "Controle de curvas de ventoinha, undervolt/overclock e overlay FPS (RTSS).",
+    "link": "https://www.msi.com/Landing/afterburner",
+    "favorite": true
+  },
+  {
+    "id": "crystaldiskinfo",
+    "name": "CrystalDiskInfo",
+    "wingetId": "CrystalDewWorld.CrystalDiskInfo",
+    "category": "ferramentas-pro",
+    "categoryLabel": "Ferramentas Pro",
+    "description": "Monitoramento completo da saúde S.M.A.R.T. e temperatura de SSDs e HDs.",
+    "link": "https://crystalmark.info/",
+    "favorite": false
+  },
+  {
+    "id": "crystaldiskmark",
+    "name": "CrystalDiskMark",
+    "wingetId": "CrystalDewWorld.CrystalDiskMark",
+    "category": "ferramentas-pro",
+    "categoryLabel": "Ferramentas Pro",
+    "description": "Benchmark de velocidade sequencial e aleatória de leitura/escrita em SSDs e HDs.",
+    "link": "https://crystalmark.info/",
+    "favorite": false
+  },
+  {
+    "id": "sysinternals",
+    "name": "Sysinternals Suite",
+    "wingetId": "Microsoft.Sysinternals.Suite",
+    "category": "ferramentas-pro",
+    "categoryLabel": "Ferramentas Pro",
+    "description": "Pacote oficial da Microsoft com Process Explorer, Autoruns, Process Monitor e mais.",
+    "link": "https://learn.microsoft.com/sysinternals/",
+    "favorite": false
+  },
+  {
+    "id": "7zip",
+    "name": "7-Zip",
+    "wingetId": "7zip.7zip",
+    "category": "utilitarios",
+    "categoryLabel": "Utilitários",
+    "description": "Compactador e descompactador gratuito de alta taxa de compressão (7z, ZIP, RAR, TAR).",
+    "link": "https://www.7-zip.org/",
+    "favorite": true
+  },
+  {
+    "id": "powertoys",
+    "name": "Microsoft PowerToys",
+    "wingetId": "Microsoft.PowerToys",
+    "category": "utilitarios",
+    "categoryLabel": "Utilitários",
+    "description": "Conjunto oficial de utilitários para produtividade (FancyZones, PowerToys Run, Seletor de Cores).",
+    "link": "https://learn.microsoft.com/windows/powertoys/",
+    "favorite": true
+  },
+  {
+    "id": "everything",
+    "name": "Everything",
+    "wingetId": "voidtools.Everything",
+    "category": "utilitarios",
+    "categoryLabel": "Utilitários",
+    "description": "Busca instantânea de arquivos e pastas no NTFS sem pesar o sistema.",
+    "link": "https://www.voidtools.com/",
+    "favorite": true
+  },
+  {
+    "id": "notepadpp",
+    "name": "Notepad++",
+    "wingetId": "Notepad++.Notepad++",
+    "category": "utilitarios",
+    "categoryLabel": "Utilitários",
+    "description": "Editor de texto e código extremamente leve com destaque de sintaxe e abas.",
+    "link": "https://notepad-plus-plus.org/",
+    "favorite": true
+  },
+  {
+    "id": "sharex",
+    "name": "ShareX",
+    "wingetId": "ShareX.ShareX",
+    "category": "utilitarios",
+    "categoryLabel": "Utilitários",
+    "description": "Ferramenta avançada e gratuita de captura de tela, GIFs e gravação com fluxos automáticos.",
+    "link": "https://getsharex.com/",
+    "favorite": false
+  },
+  {
+    "id": "qbittorrent",
+    "name": "qBittorrent",
+    "wingetId": "qBittorrent.qBittorrent",
+    "category": "utilitarios",
+    "categoryLabel": "Utilitários",
+    "description": "Cliente BitTorrent open-source, leve e sem anúncios.",
+    "link": "https://www.qbittorrent.org/",
+    "favorite": false
+  },
+  {
+    "id": "wiztree",
+    "name": "WizTree",
+    "wingetId": "AntibodySoftware.WizTree",
+    "category": "utilitarios",
+    "categoryLabel": "Utilitários",
+    "description": "Analisador ultrarrápido de espaço em disco que lê a MFT do NTFS em segundos.",
+    "link": "https://diskanalyzer.com/",
+    "favorite": false
+  },
+  {
+    "id": "rufus",
+    "name": "Rufus",
+    "wingetId": "Rufus.Rufus",
+    "category": "utilitarios",
+    "categoryLabel": "Utilitários",
+    "description": "Utilitário confiável para criar pendrives inicializáveis de Windows e Linux.",
+    "link": "https://rufus.ie/",
+    "favorite": false
+  }
+]
