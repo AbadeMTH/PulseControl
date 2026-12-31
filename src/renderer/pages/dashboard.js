@@ -20,13 +20,6 @@
     ram: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 17v3M10 17v3M14 17v3M18 17v3"/></svg>',
   };
 
-  function getGreeting() {
-    const h = new Date().getHours();
-    if (h >= 5 && h < 12) return 'Bom dia.';
-    if (h >= 12 && h < 18) return 'Boa tarde.';
-    return 'Boa noite.';
-  }
-
   function getTempLevel(tempC) {
     if (typeof tempC !== 'number' || !Number.isFinite(tempC)) return 'none';
     if (tempC > 82) return 'hot';
@@ -381,7 +374,7 @@
                 <span id="dashEyebrowDot" style="width:7px;height:7px;border-radius:50%;background:var(--accent, #1a9dff);display:inline-block;"></span>
                 <span id="dashEyebrowText">PC ANALISADO</span>
               </div>
-              <h1 class="page-title" style="margin:0;font-size:28px;font-weight:800;letter-spacing:-0.6px;line-height:1.12;">${esc(getGreeting())}</h1>
+              <h1 class="page-title" style="margin:0;font-size:28px;font-weight:800;letter-spacing:-0.6px;line-height:1.12;">Painel</h1>
             </div>
             <div class="page-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span id="dashUptimeChip" class="badge badge-muted tabular" title="Tempo ligado desde a última inicialização">Ligado há --</span>
