@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const winutil = require('./winutil');
 
 // Strict HTTPS domain allowlist — prevents open redirects to untrusted third-party servers
@@ -454,9 +454,185 @@ async function downloadUpdate(opts = {}) {
   };
 }
 
+const UPDATER_HELPER_CS = `using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+
+public static class PulseUpdaterHelper
+{
+    private static void Log(string logPath, string msg)
+    {
+        if (string.IsNullOrEmpty(logPath)) return;
+        try
+        {
+            File.AppendAllText(logPath, "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + msg + Environment.NewLine);
+        }
+        catch { }
+    }
+
+    public static int Main(string[] args)
+    {
+        if (args == null || args.Length < 2) return 2;
+        string setupPath = args[0];
+        string targetExe = args[1];
+        int parentPid = 0;
+        if (args.Length >= 3) int.TryParse(args[2], out parentPid);
+        string logPath = args.Length >= 4 ? args[3] : "";
+
+        try
+        {
+            if (!string.IsNullOrEmpty(logPath))
+            {
+                try { File.WriteAllText(logPath, ""); } catch { }
+            }
+            Log(logPath, "START pid=" + parentPid + " setup=" + setupPath + " target=" + targetExe);
+
+            if (parentPid > 0)
+            {
+                try
+                {
+                    using (var parent = Process.GetProcessById(parentPid))
+                    {
+                        if (!parent.HasExited)
+                        {
+                            parent.WaitForExit(15000);
+                            if (!parent.HasExited)
+                            {
+                                try { parent.Kill(); parent.WaitForExit(3000); } catch { }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            // Ensure any remaining PulseControl processes sharing the target directory exit before NSIS runs
+            Thread.Sleep(500);
+            try
+            {
+                string targetName = Path.GetFileNameWithoutExtension(targetExe);
+                if (!string.IsNullOrEmpty(targetName) && string.Equals(targetName, "PulseControl", StringComparison.OrdinalIgnoreCase))
+                {
+                    var procs = Process.GetProcessesByName(targetName);
+                    foreach (var p in procs)
+                    {
+                        try
+                        {
+                            if (!p.HasExited)
+                            {
+                                p.WaitForExit(3000);
+                                if (!p.HasExited) p.Kill();
+                            }
+                        }
+                        catch { }
+                        finally { p.Dispose(); }
+                    }
+                }
+            }
+            catch { }
+
+            Thread.Sleep(400);
+            Log(logPath, "RUNNING_SILENT_SETUP /S");
+
+            int exitCode = -1;
+            var psi = new ProcessStartInfo();
+            psi.FileName = setupPath;
+            psi.Arguments = "/S";
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.WindowStyle = ProcessWindowStyle.Hidden;
+
+            using (var setupProc = Process.Start(psi))
+            {
+                if (setupProc != null)
+                {
+                    setupProc.WaitForExit(180000);
+                    exitCode = setupProc.HasExited ? setupProc.ExitCode : -2;
+                }
+            }
+
+            Log(logPath, "SETUP_DONE exitCode=" + exitCode);
+            Thread.Sleep(800);
+
+            if (!string.IsNullOrEmpty(targetExe) && File.Exists(targetExe))
+            {
+                Log(logPath, "RELAUNCHING " + targetExe);
+                var launch = new ProcessStartInfo();
+                launch.FileName = targetExe;
+                launch.WorkingDirectory = Path.GetDirectoryName(targetExe) ?? "";
+                launch.UseShellExecute = true;
+                Process.Start(launch);
+                Log(logPath, "RELAUNCHED_OK");
+            }
+            else
+            {
+                Log(logPath, "TARGET_NOT_FOUND " + targetExe);
+            }
+
+            if (exitCode == 0)
+            {
+                try { if (File.Exists(setupPath)) File.Delete(setupPath); } catch { }
+            }
+
+            return exitCode == 0 ? 0 : 1;
+        }
+        catch (Exception ex)
+        {
+            Log(logPath, "ERROR " + ex.Message);
+            return 1;
+        }
+    }
+}
+`;
+
+function findCscExe() {
+  const windir = process.env.SystemRoot || 'C:\\Windows';
+  const candidates = [
+    path.join(windir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
+    path.join(windir, 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  throw new Error('Compilador csc.exe (.NET Framework 4) não encontrado.');
+}
+
+function ensureUpdaterHelper() {
+  const dataDir = winutil.getDataDir();
+  fs.mkdirSync(dataDir, { recursive: true });
+  const exePath = path.join(dataDir, 'pulse_updater_v1.exe');
+  const shaPath = path.join(dataDir, 'pulse_updater_v1.sha256');
+  const desiredSha = crypto.createHash('sha256').update(UPDATER_HELPER_CS, 'utf8').digest('hex');
+
+  try {
+    if (fs.existsSync(exePath) && fs.existsSync(shaPath)) {
+      const savedSha = fs.readFileSync(shaPath, 'utf8').trim();
+      if (savedSha === desiredSha) return exePath;
+    }
+  } catch {
+    // recompile
+  }
+
+  const csc = findCscExe();
+  const csPath = path.join(dataDir, 'pulse_updater_v1.cs');
+  fs.writeFileSync(csPath, UPDATER_HELPER_CS, 'utf8');
+  try {
+    execFileSync(csc, ['/nologo', '/optimize+', '/target:winexe', `/out:${exePath}`, csPath], {
+      windowsHide: true,
+      timeout: 30000,
+    });
+    fs.writeFileSync(shaPath, desiredSha, 'utf8');
+    return exePath;
+  } finally {
+    try { if (fs.existsSync(csPath)) fs.unlinkSync(csPath); } catch {}
+  }
+}
+
 /**
- * Executa a atualização silenciosa (/S no NSIS) em segundo plano após o app fechar
- * e reabre o PulseControl automaticamente ao concluir, gravando os Patch Notes para exibir na reabertura.
+ * Executa a atualização silenciosa (/S no NSIS) via helper nativo GUI (pulse_updater_v1.exe,
+ * /target:winexe — ZERO janelas CMD, ZERO PowerShell, ZERO ping) após o app fechar e reabre
+ * o PulseControl automaticamente ao concluir, gravando os Patch Notes para exibir na reabertura.
  */
 function applyDownloadedUpdate(opts = {}) {
   const dryRun = Boolean(opts.dryRun);
@@ -475,7 +651,7 @@ function applyDownloadedUpdate(opts = {}) {
       dryRun: true,
       shouldQuit: false,
       latestVersion,
-      message: '[Simulação] Instalaria silenciosamente (/S) e reiniciaria o PulseControl.',
+      message: '[Simulação] Instalaria silenciosamente (/S) via pulse_updater_v1.exe (zero CMD) e reiniciaria o PulseControl.',
     };
   }
 
@@ -493,6 +669,8 @@ function applyDownloadedUpdate(opts = {}) {
     throw new Error('Instalador baixado não encontrado. Tente baixar novamente.');
   }
 
+  const helperExe = ensureUpdaterHelper();
+
   // Salva os patch notes para serem exibidos assim que a nova versão abrir
   savePendingPatchNotes({
     version: latestVersion,
@@ -502,50 +680,10 @@ function applyDownloadedUpdate(opts = {}) {
     sha256,
   });
 
-  // Helper cmd.exe oculto (evita bug do PowerShell 5.1 com detached+windowsHide):
-  // aguarda o app fechar, roda NSIS /S silenciosamente e reabre o PulseControl automaticamente.
-  const runnerPath = path.join(updatesDir, 'apply_silent_update.cmd');
   const logPath = path.join(updatesDir, 'last_update.log');
-  const scriptContent = [
-    '@echo off',
-    'setlocal EnableExtensions',
-    'set "SETUP_PATH=%~1"',
-    'set "TARGET_EXE=%~2"',
-    'set "PARENT_PID=%~3"',
-    'set "LOG_FILE=%~4"',
-    'echo [%DATE% %TIME%] START pid=%PARENT_PID% setup="%SETUP_PATH%" > "%LOG_FILE%"',
-    'set /a WAIT_COUNT=0',
-    ':wait_loop',
-    'if "%PARENT_PID%"=="" goto run_setup',
-    'tasklist /FI "PID eq %PARENT_PID%" 2>nul | findstr /R /C:" %PARENT_PID% " >nul',
-    'if errorlevel 1 goto run_setup',
-    'set /a WAIT_COUNT+=1',
-    'if %WAIT_COUNT% GEQ 25 (',
-    '  taskkill /F /PID %PARENT_PID% >nul 2>&1',
-    '  goto run_setup',
-    ')',
-    'ping 127.0.0.1 -n 2 >nul',
-    'goto wait_loop',
-    ':run_setup',
-    'ping 127.0.0.1 -n 2 >nul',
-    'echo [%DATE% %TIME%] RUNNING_SILENT_SETUP >> "%LOG_FILE%"',
-    'start "" /WAIT "%SETUP_PATH%" /S',
-    'set "INST_RC=%ERRORLEVEL%"',
-    'echo [%DATE% %TIME%] SETUP_DONE rc=%INST_RC% >> "%LOG_FILE%"',
-    'ping 127.0.0.1 -n 2 >nul',
-    'if exist "%TARGET_EXE%" (',
-    '  echo [%DATE% %TIME%] RELAUNCHING "%TARGET_EXE%" >> "%LOG_FILE%"',
-    '  start "" "%TARGET_EXE%"',
-    ')',
-    'del /F /Q "%SETUP_PATH%" >nul 2>&1',
-    '(goto) 2>nul & del /F /Q "%~f0" >nul 2>&1',
-  ].join('\r\n');
-
-  fs.writeFileSync(runnerPath, scriptContent, 'utf8');
-
   const child = spawn(
-    'cmd.exe',
-    ['/d', '/c', runnerPath, resolvedSetup, targetExe, String(parentPid), logPath],
+    helperExe,
+    [resolvedSetup, targetExe, String(parentPid), logPath],
     {
       detached: true,
       stdio: 'ignore',
@@ -590,6 +728,7 @@ module.exports = {
   assertAllowedHttpsUrl,
   checkForUpdates,
   downloadUpdate,
+  ensureUpdaterHelper,
   applyDownloadedUpdate,
   consumePendingPatchNotes,
   downloadAndInstallUpdate,
