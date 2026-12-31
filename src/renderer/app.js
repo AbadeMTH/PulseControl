@@ -231,7 +231,7 @@
 
   // Global App State
   const state = {
-    appInfo: { name: 'PulseControl', version: '2.7.8', isAdmin: false, dataDir: '' },
+    appInfo: { name: 'PulseControl', version: '2.7.9', isAdmin: false, dataDir: '' },
     settings: {
       dryRun: false,
       autoRestorePoint: true,
@@ -779,7 +779,7 @@
     }
 
     const verEl = document.getElementById('sidebarVersion');
-    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.8'}`;
+    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.9'}`;
 
     applySettingsToChrome();
     renderAdminBadge();
@@ -1363,7 +1363,7 @@
   function openUpdateModal(info) {
     if (!info) return;
     const latest = info.latestVersion || '';
-    const current = info.currentVersion || state.appInfo.version || '2.7.8';
+    const current = info.currentVersion || state.appInfo.version || '2.7.9';
     const notes = String(info.releaseNotes || '').trim();
     const sizeText = info.assetSizeBytes ? formatBytes(info.assetSizeBytes) : '';
     const shaBadge = info.expectedSha256
@@ -1414,7 +1414,7 @@
       if (!data || !data.hasNotes || !data.patchNotes) return false;
 
       const pn = data.patchNotes;
-      const ver = pn.version || state.appInfo.version || '2.7.8';
+      const ver = pn.version || state.appInfo.version || '2.7.9';
       const fromVer = pn.fromVersion ? `v${pn.fromVersion} → ` : '';
 
       // Verifica se ainda precisa adicionar exclusão no Windows Defender

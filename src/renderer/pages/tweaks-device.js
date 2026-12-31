@@ -213,10 +213,15 @@
           const activeCount = deviceTweaks.filter((t) => states[t.id] === true).length;
           const iconSvg = typeof A.icon === 'function' ? A.icon(cfg.icon, 22) : '';
 
+          const mouseArtHtml =
+            deviceKey === 'mouse' && window.PulseArt && typeof window.PulseArt.gamingMouse === 'function'
+              ? `<div style="padding:6px 10px;border-radius:14px;background:var(--bg-card-2);border:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:center;flex-shrink:0;" title="Mouse Gamer">${window.PulseArt.gamingMouse({ optimized: !statesLoading && missing.length === 0 && deviceTweaks.length > 0 })}</div>`
+              : `<span class="device-hero-tile ${cfg.tileClass}">${iconSvg}</span>`;
+
           mount.innerHTML = `
             <div class="device-hero-banner">
-              <div class="device-hero-main">
-                <span class="device-hero-tile ${cfg.tileClass}">${iconSvg}</span>
+              <div class="device-hero-main" style="align-items:center;">
+                ${mouseArtHtml}
                 <div class="device-hero-body">
                   <div class="device-hero-title-row">
                     <h2 class="device-hero-name">${esc(hardwareName)}</h2>
