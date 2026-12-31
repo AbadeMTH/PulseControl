@@ -104,6 +104,9 @@ const pulseApi = {
   // Atualizações do PulseControl (GitHub Releases público + SHA-256)
   getUpdaterConfig: () => ipcRenderer.invoke(IPC.UPDATER_CONFIG),
   checkAppUpdates: () => ipcRenderer.invoke(IPC.UPDATER_CHECK),
+  downloadAppUpdate: (payload) => ipcRenderer.invoke(IPC.UPDATER_DOWNLOAD, payload),
+  applySilentAppUpdate: (payload) => ipcRenderer.invoke(IPC.UPDATER_APPLY_SILENT, payload),
+  consumePendingPatchNotes: () => ipcRenderer.invoke(IPC.UPDATER_CONSUME_PATCH_NOTES),
   installAppUpdate: (payload) => ipcRenderer.invoke(IPC.UPDATER_INSTALL, payload),
 
   // Hardware, Check-up, Monitor & Display

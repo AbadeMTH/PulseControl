@@ -228,7 +228,7 @@
 
   // Global App State
   const state = {
-    appInfo: { name: 'PulseControl', version: '2.7.2', isAdmin: false, dataDir: '' },
+    appInfo: { name: 'PulseControl', version: '2.7.3', isAdmin: false, dataDir: '' },
     settings: {
       dryRun: false,
       autoRestorePoint: true,
@@ -776,7 +776,7 @@
     }
 
     const verEl = document.getElementById('sidebarVersion');
-    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.2'}`;
+    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.3'}`;
 
     applySettingsToChrome();
     renderAdminBadge();
@@ -1194,10 +1194,173 @@
     }
   }
 
+  function formatPatchNotesHtml(rawMarkdown) {
+    const cleaned = String(rawMarkdown || '')
+      .replace(/###\s*Verifica[çc][ãa]o de Integridade[\s\S]*$/i, '')
+      .trim();
+    if (!cleaned) {
+      return '<p style="margin:0;color:var(--text-secondary);">Melhorias gerais de desempenho, estabilidade e correções.</p>';
+    }
+
+    const formatInline = (text) =>
+      escapeHtml(text)
+        .replace(/\*\*([^*]+)\*\*/g, '<strong style="color:var(--text-primary);">$1</strong>')
+        .replace(/`([^`]+)`/g, '<code style="padding:1px 5px;border-radius:5px;background:var(--bg-card);border:1px solid var(--border-subtle);font-size:11.5px;">$1</code>');
+
+    const lines = cleaned.split(/\r?\n/);
+    const out = [];
+    let inList = false;
+
+    const closeList = () => {
+      if (inList) {
+        out.push('</ul>');
+        inList = false;
+      }
+    };
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) {
+        closeList();
+        continue;
+      }
+      if (/^##\s+/.test(line)) {
+        closeList();
+        out.push(`<h4 style="margin:10px 0 6px 0;font-size:14.5px;font-weight:700;color:var(--text-primary);">${formatInline(line.replace(/^##\s+/, ''))}</h4>`);
+      } else if (/^###\s+/.test(line)) {
+        closeList();
+        out.push(`<h5 style="margin:10px 0 5px 0;font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--accent);">${formatInline(line.replace(/^###\s+/, ''))}</h5>`);
+      } else if (/^[-*•]\s+/.test(line)) {
+        if (!inList) {
+          out.push('<ul style="margin:4px 0 8px 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;">');
+          inList = true;
+        }
+        out.push(`<li style="font-size:13px;line-height:1.5;color:var(--text-secondary);">${formatInline(line.replace(/^[-*•]\s+/, ''))}</li>`);
+      } else {
+        closeList();
+        out.push(`<p style="margin:4px 0 8px 0;font-size:13px;line-height:1.5;color:var(--text-secondary);">${formatInline(line)}</p>`);
+      }
+    }
+    closeList();
+    return out.join('');
+  }
+
+  let bgUpdateDownloading = false;
+
+  function openRestartToUpdateModal(dlData) {
+    if (!dlData) return;
+    const latest = dlData.latestVersion || '';
+    openInfoModal({
+      title: `Atualização v${latest} pronta`,
+      subtitle: 'Download concluído e verificado com segurança (SHA-256)',
+      bodyHtml: `
+        <div class="stack-sm">
+          <div style="font-size:14px;font-weight:600;color:var(--text-primary);line-height:1.5;">
+            Você deseja atualizar o aplicativo agora? Será necessário reiniciar o aplicativo.
+          </div>
+          <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.5;">
+            A atualização será instalada silenciosamente em segundo plano (sem abrir a janela do instalador) e o PulseControl abrirá novamente em instantes com o resumo das novidades.
+          </div>
+        </div>
+      `,
+      footerHtml: `
+        <button class="btn btn-ghost" data-close-modal="1" type="button">Não</button>
+        <button class="btn btn-primary" id="updateConfirmRestartBtn" type="button">${icon('refresh', 15)} Sim</button>
+      `,
+      onMount: ({ footerEl, close }) => {
+        const yesBtn = footerEl.querySelector('#updateConfirmRestartBtn');
+        if (!yesBtn) return;
+        yesBtn.addEventListener('click', async () => {
+          yesBtn.disabled = true;
+          yesBtn.textContent = 'Reiniciando e atualizando...';
+          try {
+            const res = await window.pulse.applySilentAppUpdate({
+              destPath: dlData.destPath,
+              latestVersion: dlData.latestVersion,
+              currentVersion: dlData.currentVersion,
+              releaseName: dlData.releaseName,
+              releaseNotes: dlData.releaseNotes,
+              sha256: dlData.sha256,
+              dryRun: state.settings.dryRun,
+            });
+            if (res && res.ok && res.data && res.data.dryRun) {
+              close();
+              toast('[Simulação] Atualização silenciosa e reinício simulados com sucesso.', 'info', 4500);
+            } else if (!res || res.ok === false) {
+              yesBtn.disabled = false;
+              yesBtn.innerHTML = `${icon('refresh', 15)} Sim`;
+              toast((res && res.error) || 'Não foi possível iniciar a atualização silenciosa.', 'error', 5000);
+            }
+          } catch (err) {
+            yesBtn.disabled = false;
+            yesBtn.innerHTML = `${icon('refresh', 15)} Sim`;
+            toast((err && err.message) || 'Erro ao aplicar atualização.', 'error', 5000);
+          }
+        });
+      },
+    });
+  }
+
+  async function startBackgroundUpdateDownload(info) {
+    if (bgUpdateDownloading) {
+      toast('O download da atualização já está em andamento em segundo plano.', 'info', 3500);
+      return;
+    }
+    bgUpdateDownloading = true;
+    const latest = (info && info.latestVersion) || '';
+    const taskId = `bg-update-${Date.now()}`;
+    const pill = document.getElementById('bgTaskPill');
+    const lbl = document.getElementById('bgTaskPillLabel');
+
+    const showDownloadPill = (pct) => {
+      if (!pill || !lbl || activeBgTask) return;
+      pill.classList.remove('hidden', 'is-done-ok', 'is-done-err');
+      lbl.textContent = `Baixando v${latest} · ${pct}%`;
+      pill.title = `Baixando atualização PulseControl v${latest} em segundo plano (${pct}%)`;
+      pill.onclick = null;
+    };
+
+    const hideDownloadPill = () => {
+      if (!pill || activeBgTask) return;
+      pill.classList.add('hidden');
+      pill.classList.remove('is-done-ok', 'is-done-err');
+    };
+
+    showDownloadPill(5);
+    toast(`Baixando PulseControl v${latest} em segundo plano... Você pode continuar usando o aplicativo normalmente.`, 'info', 4200);
+
+    const unsubLog = window.pulse.onTaskLog((payload) => {
+      if (!payload || payload.taskId !== taskId) return;
+      if (typeof payload.progress === 'number') {
+        showDownloadPill(Math.min(99, Math.max(5, Math.round(payload.progress))));
+      }
+    });
+
+    try {
+      const res = await window.pulse.downloadAppUpdate({
+        taskId,
+        dryRun: state.settings.dryRun,
+      });
+      hideDownloadPill();
+      if (!res || res.ok === false || !res.data || !res.data.downloaded) {
+        const msg = (res && res.error) || 'Não foi possível concluir o download da atualização.';
+        toast(msg, 'error', 5500);
+        return;
+      }
+      openRestartToUpdateModal(res.data);
+    } catch (err) {
+      hideDownloadPill();
+      toast((err && err.message) || 'Erro ao baixar atualização em segundo plano.', 'error', 5500);
+    } finally {
+      unsubLog();
+      bgUpdateDownloading = false;
+    }
+  }
+
   function openUpdateModal(info) {
     if (!info) return;
     const latest = info.latestVersion || '';
-    const current = info.currentVersion || state.appInfo.version || '2.7.2';
+    const current = info.currentVersion || state.appInfo.version || '2.7.3';
     const notes = String(info.releaseNotes || '').trim();
     const sizeText = info.assetSizeBytes ? formatBytes(info.assetSizeBytes) : '';
     const shaBadge = info.expectedSha256
@@ -1206,11 +1369,11 @@
 
     openInfoModal({
       title: `Nova atualização disponível (v${latest})`,
-      subtitle: `Você quer atualizar o PulseControl agora? · Instalada: v${current}${sizeText ? ` · ${sizeText}` : ''}`,
+      subtitle: `Você quer atualizar o PulseControl? · Instalada: v${current}${sizeText ? ` · ${sizeText}` : ''}`,
       bodyHtml: `
         <div class="stack-sm">
           <div style="font-size:13.5px;color:var(--text-primary);line-height:1.5;">
-            Uma versão mais recente do <strong>PulseControl</strong> foi encontrada. O instalador oficial será baixado com segurança via HTTPS, validado por SHA-256 e executado automaticamente preservando todas as suas configurações locais.
+            Uma versão mais recente do <strong>PulseControl</strong> está disponível. O download será feito em segundo plano e, ao finalizar, perguntaremos antes de reiniciar.
           </div>
           <div class="row-between" style="flex-wrap:wrap;gap:8px;padding:10px 12px;border-radius:10px;background:var(--bg-card-2);border:1px solid var(--border-subtle);">
             <div style="font-size:12.5px;color:var(--text-secondary);">
@@ -1220,7 +1383,7 @@
           </div>
           ${
             notes
-              ? `<div style="max-height:220px;overflow-y:auto;padding:12px;border-radius:10px;background:var(--bg-card-2);border:1px solid var(--border-subtle);font-size:12.5px;color:var(--text-secondary);white-space:pre-wrap;line-height:1.5;">${escapeHtml(notes)}</div>`
+              ? `<div style="max-height:240px;overflow-y:auto;padding:14px 16px;border-radius:10px;background:var(--bg-card-2);border:1px solid var(--border-subtle);">${formatPatchNotesHtml(notes)}</div>`
               : ''
           }
         </div>
@@ -1232,18 +1395,103 @@
       onMount: ({ footerEl, close }) => {
         const btn = footerEl.querySelector('#updateInstallNowBtn');
         if (!btn) return;
-        btn.addEventListener('click', async () => {
+        btn.addEventListener('click', () => {
           close();
-          await runTask({
-            title: `Atualizando PulseControl para v${latest}`,
-            subtitle: 'Download seguro via HTTPS + verificação SHA-256',
-            dryRun: state.settings.dryRun,
-            executor: (taskId) =>
-              window.pulse.installAppUpdate({ taskId, dryRun: state.settings.dryRun }),
-          });
+          startBackgroundUpdateDownload(info);
         });
       },
     });
+  }
+
+  async function maybeShowPostUpdatePatchNotes() {
+    try {
+      if (!window.pulse || typeof window.pulse.consumePendingPatchNotes !== 'function') return false;
+      const res = await window.pulse.consumePendingPatchNotes();
+      const data = res && res.ok ? res.data : null;
+      if (!data || !data.hasNotes || !data.patchNotes) return false;
+
+      const pn = data.patchNotes;
+      const ver = pn.version || state.appInfo.version || '2.7.3';
+      const fromVer = pn.fromVersion ? `v${pn.fromVersion} → ` : '';
+
+      // Verifica se ainda precisa adicionar exclusão no Windows Defender
+      let needsDefender = false;
+      try {
+        if (typeof window.pulse.getDefenderStatus === 'function') {
+          const defStatus = await window.pulse.getDefenderStatus();
+          if (defStatus && defStatus.excluded) {
+            await updateSettings({ defenderPromptDismissed: true });
+            needsDefender = false;
+          } else if (defStatus && defStatus.excluded === false) {
+            needsDefender = true;
+          }
+        }
+      } catch {
+        needsDefender = false;
+      }
+
+      const defenderNoticeHtml = needsDefender
+        ? `<div id="pnDefenderBox" style="padding:11px 13px;border-radius:10px;background:rgba(245, 158, 11, 0.10);border:1px solid rgba(245, 158, 11, 0.35);font-size:12.5px;color:var(--text-primary);line-height:1.5;">
+             <strong>Atenção (Windows Defender):</strong> o PulseControl não está na lista de exclusões do Defender. Recomendamos liberar abaixo para evitar bloqueios em otimizações.
+           </div>`
+        : '';
+
+      openInfoModal({
+        title: `PulseControl atualizado para v${ver}!`,
+        subtitle: `${fromVer}v${ver} · Confira o que há de novo nesta atualização`,
+        bodyHtml: `
+          <div class="stack-sm">
+            <div class="row-between" style="flex-wrap:wrap;gap:8px;padding:10px 12px;border-radius:10px;background:rgba(34, 197, 94, 0.10);border:1px solid rgba(34, 197, 94, 0.28);">
+              <span style="font-size:12.5px;font-weight:600;color:var(--status-ok);display:inline-flex;align-items:center;gap:6px;">
+                ${icon('check', 15)} Atualização concluída com sucesso
+              </span>
+              <span class="badge badge-ok">v${escapeHtml(ver)}</span>
+            </div>
+            <div style="max-height:300px;overflow-y:auto;padding:14px 16px;border-radius:10px;background:var(--bg-card-2);border:1px solid var(--border-subtle);">
+              ${formatPatchNotesHtml(pn.releaseNotes)}
+            </div>
+            ${defenderNoticeHtml}
+          </div>
+        `,
+        footerHtml: `
+          ${needsDefender ? `<button class="btn btn-secondary" id="pnAllowDefBtn" type="button">${icon('shield', 15)} Liberar no Windows Defender</button>` : ''}
+          <button class="btn btn-primary" data-close-modal="1" type="button">Entendi, começar a usar</button>
+        `,
+        onMount: ({ bodyEl, footerEl }) => {
+          const defBtn = footerEl.querySelector('#pnAllowDefBtn');
+          const defBox = bodyEl.querySelector('#pnDefenderBox');
+          if (!defBtn) return;
+          defBtn.addEventListener('click', async () => {
+            defBtn.disabled = true;
+            defBtn.textContent = 'Liberando no Defender...';
+            try {
+              const r = await window.pulse.allowAppInDefender();
+              if (r && r.ok) {
+                await updateSettings({ defenderPromptDismissed: true });
+                toast('PulseControl liberado no Windows Defender!', 'success', 4000);
+                defBtn.classList.add('hidden');
+                if (defBox) {
+                  defBox.style.background = 'rgba(34, 197, 94, 0.10)';
+                  defBox.style.borderColor = 'rgba(34, 197, 94, 0.30)';
+                  defBox.innerHTML = '<strong>Windows Defender:</strong> exclusão aplicada com sucesso!';
+                }
+              } else {
+                defBtn.disabled = false;
+                defBtn.innerHTML = `${icon('shield', 15)} Tentar novamente`;
+                toast((r && (r.error || r.message)) || 'Não foi possível liberar automaticamente.', 'warn', 4500);
+              }
+            } catch (err) {
+              defBtn.disabled = false;
+              defBtn.innerHTML = `${icon('shield', 15)} Tentar novamente`;
+              toast((err && err.message) || 'Erro ao liberar no Windows Defender.', 'error', 4500);
+            }
+          });
+        },
+      });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   let updatePromptShown = false;
@@ -1286,9 +1534,12 @@
     wireChrome();
     await refreshAppInfo();
     await navigate('dashboard');
-    // Non-blocking first-launch Windows Defender exclusion prompt
-    setTimeout(() => {
-      maybeShowDefenderWelcomeModal();
+    // Post-update formatted Patch Notes modal (skips redundant Defender popup if already excluded)
+    setTimeout(async () => {
+      const showedPatchNotes = await maybeShowPostUpdatePatchNotes();
+      if (!showedPatchNotes) {
+        maybeShowDefenderWelcomeModal();
+      }
     }, 350);
     // Silent non-blocking update check 5s after startup (zero stutter)
     setTimeout(() => {

@@ -770,10 +770,10 @@ test('autostart.js: TASK_NAME, escapeXml, buildTaskXml, and safe dryRun paths', 
   }
 });
 
-test('package.json: v2.7.2 version, requireAdministrator manifest, asarUnpack PawnIO, pulseUpdater, and NSIS custom installer include', () => {
+test('package.json: v2.7.3 version, requireAdministrator manifest, asarUnpack PawnIO, pulseUpdater, and NSIS custom installer include', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-  assert.equal(pkg.version, '2.7.2');
+  assert.equal(pkg.version, '2.7.3');
   assert.ok(Array.isArray(pkg.build?.asarUnpack) && pkg.build.asarUnpack.includes('src/backend/pawnio/**'));
   assert.equal(pkg.build?.win?.requestedExecutionLevel, 'requireAdministrator');
   assert.equal(pkg.build?.nsis?.include, 'build/installer.nsh');
@@ -1462,14 +1462,24 @@ test('v2.7.0 updater.js: HTTPS domain allowlist, semver comparison, filename val
   // Config contract
   const cfg = updater.getUpdaterConfig();
   assert.equal(cfg.provider, 'github');
-  assert.equal(cfg.currentVersion, '2.7.2');
+  assert.equal(cfg.currentVersion, '2.7.3');
   assert.equal(typeof cfg.configured, 'boolean');
 
-  // Auto-popup instead of topbar update icon (v2.7.2)
+  // Auto-popup + silent update + formatted post-update Patch Notes (v2.7.3)
+  assert.equal(typeof updater.downloadUpdate, 'function');
+  assert.equal(typeof updater.applyDownloadedUpdate, 'function');
+  assert.equal(typeof updater.consumePendingPatchNotes, 'function');
+  const dryApply = updater.applyDownloadedUpdate({ dryRun: true, latestVersion: '2.8.0' });
+  assert.equal(dryApply.ok, true);
+  assert.equal(dryApply.dryRun, true);
+  assert.equal(dryApply.shouldQuit, false);
+
   const html = fs.readFileSync(path.join(SRC, 'renderer', 'index.html'), 'utf8');
   const appSrc = fs.readFileSync(path.join(SRC, 'renderer', 'app.js'), 'utf8');
   assert.equal(html.includes('id="updateAvailPill"'), false, 'index.html must NOT show topbar updateAvailPill icon');
   assert.ok(appSrc.includes('showUpdatePopupWhenIdle') && appSrc.includes('Você quer atualizar'), 'app.js must open automatic center-screen update popup');
+  assert.ok(appSrc.includes('openRestartToUpdateModal') && appSrc.includes('Será necessário reiniciar o aplicativo'), 'app.js must prompt before restarting to apply silent update');
+  assert.ok(appSrc.includes('maybeShowPostUpdatePatchNotes') && appSrc.includes('formatPatchNotesHtml'), 'app.js must display formatted scrollable patch notes after auto-update');
 
   // Semver comparison
   assert.equal(updater.compareSemver('2.8.0', '2.7.0'), 1);
