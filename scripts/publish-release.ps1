@@ -80,7 +80,7 @@ if (-not $gh) {
 }
 
 $notesFile = Join-Path $env:TEMP "pulsecontrol_release_notes_$version.md"
-Set-Content -Path $notesFile -Value $releaseBody -Encoding UTF8
+[System.IO.File]::WriteAllText($notesFile, $releaseBody, (New-Object System.Text.UTF8Encoding($false)))
 
 try {
     & gh release create $tag $setupPath --repo $targetRepo --title "PulseControl $tag" --notes-file $notesFile
