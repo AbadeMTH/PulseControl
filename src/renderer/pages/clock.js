@@ -23,15 +23,18 @@
     });
   }
 
+  window.PulsePages = window.PulsePages || {};
+
   function formatOffsetHuman(offsetMs) {
     if (!Number.isFinite(offsetMs)) return '—';
     const abs = Math.abs(offsetMs);
-    if (abs < 1000) return `${offsetMs >= 0 ? '+' : '-'}${Math.round(abs)} ms`;
+    if (Math.round(abs) < 1000) return `${offsetMs >= 0 ? '+' : '-'}${Math.round(abs)} ms`;
     const sign = offsetMs > 0 ? '+' : '-';
     const totalSec = abs / 1000;
-    if (totalSec < 60) return `${sign}${totalSec.toFixed(2)} s`;
-    const totalMin = Math.floor(totalSec / 60);
-    const remSec = Math.round(totalSec % 60);
+    if (totalSec < 59.95) return `${sign}${totalSec.toFixed(2)} s`;
+    const roundedSec = Math.round(totalSec);
+    const totalMin = Math.floor(roundedSec / 60);
+    const remSec = roundedSec % 60;
     if (totalMin < 60) return `${sign}${totalMin} min ${remSec} s`;
     const totalHours = Math.floor(totalMin / 60);
     const remMin = totalMin % 60;
@@ -55,9 +58,11 @@
       const A = window.PulseApp;
       let alive = true;
       let lastCheck = null;
+      let lastSyncResult = null;
       let checking = false;
       let syncing = false;
       let checkError = null;
+      let syncError = null;
       let tickTimer = null;
 
       root.innerHTML = `
@@ -127,6 +132,7 @@
             </div>
           </div>
 
+          <div id="clkSyncResultBox" class="hidden" style="margin-top:14px;padding:11px 13px;border-radius:10px;background:rgba(34, 197, 94, 0.10);border:1px solid rgba(34, 197, 94, 0.28);font-size:12.5px;color:var(--text-primary);"></div>
           <div id="clkErrorBox" class="callout callout-red hidden" style="margin-top:14px;"></div>
         </div>
 
@@ -206,6 +212,7 @@
       const localDateEl = root.querySelector('#clkLocalDate');
       const serverTimeEl = root.querySelector('#clkServerTime');
       const serverDateEl = root.querySelector('#clkServerDate');
+      const syncResultBox = root.querySelector('#clkSyncResultBox');
       const errorBox = root.querySelector('#clkErrorBox');
       const offsetVal = root.querySelector('#clkOffsetVal');
       const offsetMeta = root.querySelector('#clkOffsetMeta');
@@ -252,7 +259,39 @@
           return;
         }
 
-        if (errorBox) errorBox.classList.add('hidden');
+        if (errorBox) {
+          const activeErr = checkError || syncError;
+          if (activeErr) {
+            errorBox.classList.remove('hidden');
+            errorBox.innerHTML = `<strong>${checkError ? 'Falha ao consultar horário:' : 'Erro ao corrigir horário:'}</strong> ${A.escapeHtml(activeErr)}`;
+          } else {
+            errorBox.classList.add('hidden');
+          }
+        }
+        if (syncResultBox) {
+          if (lastSyncResult && lastSyncResult.ok && !syncError) {
+            const r = lastSyncResult;
+            const protoPill = r.usedHttpFallback
+              ? '<span class="badge badge-warn">Fallback HTTP Date</span>'
+              : '<span class="badge badge-ok">NTP (UDP 123)</span>';
+            syncResultBox.classList.remove('hidden');
+            syncResultBox.innerHTML = `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <div>
+                  <strong style="color:var(--status-ok);">${r.dryRun ? '[Simulação] ' : ''}Última sincronização:</strong>
+                  <span class="tabular" style="margin-left:4px;">Antes ${A.escapeHtml(formatOffsetHuman(r.beforeOffsetMs))} → Agora ${A.escapeHtml(formatOffsetHuman(r.afterOffsetMs))}</span>
+                  <span style="color:var(--text-secondary);margin-left:6px;">via ${A.escapeHtml(r.method || 'Win32')}</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  ${protoPill}
+                  ${r.w32timeConfigured ? '<span class="badge badge-muted">w32time Automático</span>' : ''}
+                </div>
+              </div>
+            `;
+          } else {
+            syncResultBox.classList.add('hidden');
+          }
+        }
         if (!lastCheck) return;
 
         const st = lastCheck.status;
@@ -332,47 +371,45 @@
       async function runSync() {
         if (syncing || checking) return;
         syncing = true;
+        syncError = null;
         if (refreshBtn) refreshBtn.disabled = true;
         if (syncBtn) syncBtn.disabled = true;
-        if (syncBtnLabel) {
-          syncBtnLabel.textContent = A.isDryRun() ? 'Simulando...' : 'Corrigindo horário...';
-        }
+        const dryRun = A.isDryRun();
+        const configureNtp = configureNtpChk ? configureNtpChk.checked : true;
+
         try {
-          const configureNtp = configureNtpChk ? configureNtpChk.checked : true;
-          const res = await window.pulse.syncClock({
-            dryRun: A.isDryRun(),
-            configureNtp,
+          await A.runTask({
+            title: 'Corrigir Horário do Windows',
+            subtitle: 'Sincronização multi-fallback (Win32 SetSystemTime → PowerShell Set-Date → w32time)',
+            dryRun,
+            executor: async (taskId) => {
+              const res = await window.pulse.syncClock({
+                dryRun,
+                configureNtp,
+                taskId,
+              });
+              if (alive) {
+                if (!res || !res.ok || !res.data || res.data.ok === false) {
+                  const msg = (res && (res.error || (res.data && res.data.error))) || 'Não foi possível corrigir o horário.';
+                  syncError = msg;
+                  if (res && res.data && res.data.check) lastCheck = res.data.check;
+                } else {
+                  const d = res.data;
+                  lastSyncResult = d;
+                  if (d.check) lastCheck = d.check;
+                  checkError = null;
+                  syncError = null;
+                }
+                paintCheckState();
+              }
+              return res;
+            },
           });
-          if (!alive) return;
-          if (!res || !res.ok || !res.data) {
-            const msg = (res && res.error) || 'Não foi possível corrigir o horário.';
-            A.toast(msg, 'error', 5000);
-            if (errorBox) {
-              errorBox.classList.remove('hidden');
-              errorBox.innerHTML = `<strong>Erro ao corrigir horário:</strong> ${A.escapeHtml(msg)}`;
-            }
-            return;
-          }
-          const d = res.data;
-          if (d.check) lastCheck = d.check;
-          checkError = null;
-          if (d.dryRun) {
-            A.toast(
-              `[Simulação] Diferença detectada: ${formatOffsetHuman(d.beforeOffsetMs)}. Nenhuma alteração real feita.`,
-              'info',
-              4500
-            );
-          } else {
-            A.toast(
-              `Horário corrigido com sucesso! Diferença agora: ${formatOffsetHuman(d.afterOffsetMs)}.`,
-              'success',
-              4500
-            );
-          }
         } catch (err) {
-          if (!alive) return;
-          const msg = (err && err.message) || 'Erro inesperado ao corrigir horário.';
-          A.toast(msg, 'error', 5000);
+          if (alive) {
+            syncError = (err && err.message) || 'Erro inesperado ao corrigir horário.';
+            A.toast(syncError, 'error', 5000);
+          }
         } finally {
           syncing = false;
           if (alive) {
@@ -392,7 +429,7 @@
       window.addEventListener('pulse:theme-changed', onThemeOrSettings);
 
       tickTimer = setInterval(() => {
-        if (alive && !document.hidden && document.hasFocus()) {
+        if (alive && !document.hidden) {
           updateLiveClocks();
         }
       }, 1000);

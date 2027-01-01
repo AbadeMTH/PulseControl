@@ -1852,10 +1852,31 @@ function registerIpcHandlers() {
     return await getBackend('clock').checkClock();
   });
 
-  handleIpc(IPC.CLOCK_SYNC, async (_e, payload) => {
-    const dryRun = typeof payload.dryRun === 'boolean' ? payload.dryRun : currentSettings.dryRun;
-    const configureNtp = payload.configureNtp !== false;
-    return await getBackend('clock').syncClock({ dryRun, configureNtp });
+  handleIpc(IPC.CLOCK_SYNC, async (_e, payload = {}) => {
+    const p = payload && typeof payload === 'object' ? payload : {};
+    const dryRun = typeof p.dryRun === 'boolean' ? p.dryRun : currentSettings.dryRun;
+    const configureNtp = p.configureNtp !== false;
+    const ctx = createTaskContext(p.taskId, 'clock-sync');
+    try {
+      const result = await getBackend('clock').syncClock({
+        dryRun,
+        configureNtp,
+        onLog: (line, level, progress) => ctx.sendLog(line, level || 'info', progress),
+        signal: ctx.signal,
+      });
+      const ok = !!(result && result.ok !== false);
+      const summary = dryRun
+        ? `Simulação concluída. Desvio atual: ${(result.beforeOffsetMs / 1000).toFixed(2)} s (${result.source}).`
+        : ok
+          ? `Horário corrigido via ${result.method} (${result.protocol}). Antes: ${(result.beforeOffsetMs / 1000).toFixed(2)} s → Agora: ${(result.afterOffsetMs / 1000).toFixed(2)} s.`
+          : result.error || 'Não foi possível corrigir o horário.';
+      ctx.finish(ok, summary);
+      return { ...result, taskId: ctx.taskId, dryRun };
+    } catch (err) {
+      ctx.sendLog(`Erro: ${err.message}`, 'error', 100);
+      ctx.finish(false, err.message);
+      throw err;
+    }
   });
 
   // ---- Drivers (Inventário + Windows Update WHQL + Backup pnputil) ----

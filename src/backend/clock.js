@@ -1,219 +1,328 @@
 'use strict';
 
 const dgram = require('dgram');
+const dns = require('dns');
 const http = require('http');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { execFile } = require('child_process');
 const winutil = require('./winutil');
 
-// Epoch difference between NTP (1900-01-01) and Unix (1970-01-01) in seconds
+// Epoch offset between 1900-01-01 (NTP epoch) and 1970-01-01 (Unix epoch) in seconds
 const NTP_EPOCH_OFFSET_SEC = 2208988800;
 
 const NTP_SERVERS = [
-  { host: 'a.st1.ntp.br', label: 'NTP.br (Brasil Stratum 1)' },
+  { host: 'a.st1.ntp.br', label: 'NTP.br (Oficial Brasil)' },
+  { host: 'b.st1.ntp.br', label: 'NTP.br Secundário' },
   { host: 'time.cloudflare.com', label: 'Cloudflare NTP' },
   { host: 'time.google.com', label: 'Google NTP' },
-  { host: 'pool.ntp.org', label: 'NTP Pool' },
   { host: 'time.windows.com', label: 'Windows Time' },
 ];
 
-const HTTP_TIME_ENDPOINTS = [
-  { url: 'http://connectivitycheck.gstatic.com/generate_204', label: 'Google HTTP Date' },
-  { url: 'http://www.msftconnecttest.com/connecttest.txt', label: 'Microsoft HTTP Date' },
-  { url: 'http://1.1.1.1/', label: 'Cloudflare HTTP Date' },
+// Plain HTTP (port 80) fallback — works even when UDP 123 is blocked or system clock is years off
+const HTTP_TIME_SOURCES = [
+  { host: 'www.google.com', path: '/generate_204', label: 'Google HTTP Date' },
+  { host: '1.1.1.1', path: '/cdn-cgi/trace', label: 'Cloudflare HTTP Date' },
+  { host: 'www.msftconnecttest.com', path: '/connecttest.txt', label: 'Microsoft HTTP Date' },
 ];
 
+// Compile-once Win32 SetSystemTime helper (v2):
+// - Explicitly enables SE_SYSTEMTIME_NAME via AdjustTokenPrivileges (fixes Win32 error 1314)
+// - Accepts --offset <ms> so UTC is computed at the exact microsecond of SetSystemTime (zero stale drift!)
+// - Uses .NET 4.0-compatible DateTime math
 const CLOCK_HELPER_CS = `using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
-public static class PulseClockHelper {
-  [StructLayout(LayoutKind.Sequential)]
-  public struct SYSTEMTIME {
-    public ushort wYear;
-    public ushort wMonth;
-    public ushort wDayOfWeek;
-    public ushort wDay;
-    public ushort wHour;
-    public ushort wMinute;
-    public ushort wSecond;
-    public ushort wMilliseconds;
-  }
-
-  [DllImport("kernel32.dll", SetLastError = true)]
-  private static extern bool SetSystemTime(ref SYSTEMTIME st);
-
-  public static int Main(string[] args) {
-    try {
-      if (args.Length < 1) {
-        Console.Error.WriteLine("Usage: PulseClockHelper <utcEpochMs>");
-        return 2;
-      }
-      long epochMs = long.Parse(args[0]);
-      DateTime dt = DateTimeOffset.FromUnixTimeMilliseconds(epochMs).UtcDateTime;
-      SYSTEMTIME st = new SYSTEMTIME {
-        wYear = (ushort)dt.Year,
-        wMonth = (ushort)dt.Month,
-        wDayOfWeek = (ushort)dt.DayOfWeek,
-        wDay = (ushort)dt.Day,
-        wHour = (ushort)dt.Hour,
-        wMinute = (ushort)dt.Minute,
-        wSecond = (ushort)dt.Second,
-        wMilliseconds = (ushort)dt.Millisecond
-      };
-      if (!SetSystemTime(ref st)) {
-        int err = Marshal.GetLastWin32Error();
-        Console.Error.WriteLine("SetSystemTime failed with Win32 error " + err);
-        return err != 0 ? err : 1;
-      }
-      return 0;
-    } catch (Exception ex) {
-      Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message);
-      return 1;
+internal static class PulseClockHelper
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SYSTEMTIME
+    {
+        public ushort wYear;
+        public ushort wMonth;
+        public ushort wDayOfWeek;
+        public ushort wDay;
+        public ushort wHour;
+        public ushort wMinute;
+        public ushort wSecond;
+        public ushort wMilliseconds;
     }
-  }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LUID
+    {
+        public uint LowPart;
+        public int HighPart;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TOKEN_PRIVILEGES
+    {
+        public uint PrivilegeCount;
+        public LUID Luid;
+        public uint Attributes;
+    }
+
+    private const uint TOKEN_ADJUST_PRIVILEGES = 0x0020;
+    private const uint TOKEN_QUERY = 0x0008;
+    private const uint SE_PRIVILEGE_ENABLED = 0x00000002;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetSystemTime(ref SYSTEMTIME st);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(IntPtr ProcessHandle, uint DesiredAccess, out IntPtr TokenHandle);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool LookupPrivilegeValue(string lpSystemName, string lpName, out LUID lpLuid);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool AdjustTokenPrivileges(
+        IntPtr TokenHandle,
+        bool DisableAllPrivileges,
+        ref TOKEN_PRIVILEGES NewState,
+        uint BufferLength,
+        IntPtr PreviousState,
+        IntPtr ReturnLength);
+
+    private static void EnableSystemTimePrivilege()
+    {
+        IntPtr token = IntPtr.Zero;
+        try
+        {
+            if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, out token)) return;
+            LUID luid;
+            if (!LookupPrivilegeValue(null, "SeSystemtimePrivilege", out luid)) return;
+            TOKEN_PRIVILEGES tp = new TOKEN_PRIVILEGES();
+            tp.PrivilegeCount = 1;
+            tp.Luid = luid;
+            tp.Attributes = SE_PRIVILEGE_ENABLED;
+            AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+        }
+        finally
+        {
+            if (token != IntPtr.Zero) CloseHandle(token);
+        }
+    }
+
+    public static int Main(string[] args)
+    {
+        if (args == null || args.Length < 1)
+        {
+            Console.Error.WriteLine("Uso: pulse_clock_helper_v2.exe --offset <ms> | <utcEpochMs>");
+            return 2;
+        }
+
+        DateTime utc;
+        if (args.Length >= 2 && string.Equals(args[0], "--offset", StringComparison.OrdinalIgnoreCase))
+        {
+            double deltaMs;
+            if (!double.TryParse(args[1], NumberStyles.Float, CultureInfo.InvariantCulture, out deltaMs))
+            {
+                Console.Error.WriteLine("Offset invalido: " + args[1]);
+                return 2;
+            }
+            utc = DateTime.UtcNow.AddMilliseconds(deltaMs);
+        }
+        else
+        {
+            long epochMs;
+            if (!long.TryParse(args[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out epochMs) || epochMs < 946684800000L)
+            {
+                Console.Error.WriteLine("Timestamp UTC invalido: " + args[0]);
+                return 2;
+            }
+            utc = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(epochMs);
+        }
+
+        EnableSystemTimePrivilege();
+
+        SYSTEMTIME st = new SYSTEMTIME
+        {
+            wYear = (ushort)utc.Year,
+            wMonth = (ushort)utc.Month,
+            wDayOfWeek = (ushort)utc.DayOfWeek,
+            wDay = (ushort)utc.Day,
+            wHour = (ushort)utc.Hour,
+            wMinute = (ushort)utc.Minute,
+            wSecond = (ushort)utc.Second,
+            wMilliseconds = (ushort)utc.Millisecond
+        };
+
+        if (!SetSystemTime(ref st))
+        {
+            int err = Marshal.GetLastWin32Error();
+            Console.Error.WriteLine("SetSystemTime falhou com codigo Win32 " + err);
+            return err != 0 ? err : 1;
+        }
+
+        Console.Out.WriteLine("OK " + utc.ToString("o"));
+        return 0;
+    }
 }
 `;
 
 let clockHelperPromise = null;
 
+function checkAborted(signal) {
+  if (signal && signal.aborted) {
+    throw new Error('Sincronização de horário cancelada pelo usuário.');
+  }
+}
+
+function getHelperPaths() {
+  const dir = winutil.getDataDir();
+  return {
+    dir,
+    csPath: path.join(dir, 'pulse_clock_helper_v2.cs'),
+    exePath: path.join(dir, 'pulse_clock_helper_v2.exe'),
+    shaPath: path.join(dir, 'pulse_clock_helper_v2.sha256'),
+  };
+}
+
 function findCscExe() {
-  const windir = process.env.WINDIR || process.env.SystemRoot || 'C:\\Windows';
+  const windir = process.env.SystemRoot || 'C:\\Windows';
   const candidates = [
     path.join(windir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
     path.join(windir, 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe'),
   ];
-  for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
   }
   return null;
 }
 
 async function ensureClockHelper() {
-  if (clockHelperPromise) return clockHelperPromise;
+  const { dir, csPath, exePath, shaPath } = getHelperPaths();
+  const desiredHash = crypto.createHash('sha256').update(CLOCK_HELPER_CS, 'utf8').digest('hex');
+
+  // Always verify exePath still exists on disk (in case AV quarantined it)
+  try {
+    if (fs.existsSync(exePath) && fs.existsSync(shaPath)) {
+      const saved = fs.readFileSync(shaPath, 'utf8').trim();
+      if (saved === desiredHash) return exePath;
+    }
+  } catch {
+    // recompile below
+  }
+
+  if (clockHelperPromise) {
+    const cached = await clockHelperPromise;
+    if (cached && fs.existsSync(cached)) return cached;
+    clockHelperPromise = null;
+  }
+
   clockHelperPromise = (async () => {
-    const csc = findCscExe();
-    if (!csc) return null;
-    const baseDir = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'PulseControl');
-    fs.mkdirSync(baseDir, { recursive: true });
-    const exePath = path.join(baseDir, 'pulse_clock_helper_v1.exe');
-    const hashPath = path.join(baseDir, 'pulse_clock_helper_v1.sha256');
-    const wantedHash = crypto.createHash('sha256').update(CLOCK_HELPER_CS).digest('hex');
-
     try {
-      if (
-        fs.existsSync(exePath) &&
-        fs.existsSync(hashPath) &&
-        fs.readFileSync(hashPath, 'utf8').trim() === wantedHash
-      ) {
-        return exePath;
-      }
+      const csc = findCscExe();
+      if (!csc) return null;
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(csPath, CLOCK_HELPER_CS, 'utf8');
+      await new Promise((resolve, reject) => {
+        execFile(
+          csc,
+          ['/nologo', '/optimize+', '/target:exe', `/out:${exePath}`, csPath],
+          { windowsHide: true, timeout: 25000 },
+          (err, _stdout, stderr) => {
+            if (err) return reject(new Error(stderr || err.message));
+            resolve();
+          }
+        );
+      });
+      try { fs.unlinkSync(csPath); } catch {}
+      fs.writeFileSync(shaPath, desiredHash, 'utf8');
+      return fs.existsSync(exePath) ? exePath : null;
     } catch {
-      // rebuild
-    }
-
-    const stamp = `${process.pid}_${Date.now()}`;
-    const srcPath = path.join(baseDir, `pulse_clock_helper_${stamp}.cs`);
-    const tmpExePath = path.join(baseDir, `pulse_clock_helper_${stamp}.exe`);
-    try {
-      fs.writeFileSync(srcPath, '\uFEFF' + CLOCK_HELPER_CS, 'utf8');
-      const res = await winutil.runCommand(
-        csc,
-        ['/nologo', '/optimize+', '/target:exe', `/out:${tmpExePath}`, srcPath],
-        { timeoutMs: 25000 }
-      );
-      if (res.code !== 0 || !fs.existsSync(tmpExePath)) return null;
-      try {
-        fs.renameSync(tmpExePath, exePath);
-      } catch {
-        fs.copyFileSync(tmpExePath, exePath);
-        try { fs.unlinkSync(tmpExePath); } catch {}
-      }
-      try {
-        fs.writeFileSync(hashPath, wantedHash, 'utf8');
-      } catch {}
-      return exePath;
-    } finally {
-      try { if (fs.existsSync(srcPath)) fs.unlinkSync(srcPath); } catch {}
-      try { if (fs.existsSync(tmpExePath)) fs.unlinkSync(tmpExePath); } catch {}
-    }
-  })()
-    .then((exe) => {
-      if (!exe) clockHelperPromise = null;
-      return exe;
-    })
-    .catch(() => {
       clockHelperPromise = null;
       return null;
-    });
+    }
+  })();
+
   return clockHelperPromise;
 }
 
 function parseNtpTimestampMs(buf, offset) {
   const secs = buf.readUInt32BE(offset);
   const frac = buf.readUInt32BE(offset + 4);
-  if (secs === 0) return null;
   const unixSec = secs - NTP_EPOCH_OFFSET_SEC;
-  const ms = (frac / 0x100000000) * 1000;
+  const ms = Math.round((frac / 0x100000000) * 1000);
   return unixSec * 1000 + ms;
 }
 
-function querySingleNtp(server, timeoutMs = 2400, signal = null) {
-  return new Promise((resolve, reject) => {
-    if (signal && signal.aborted) {
-      reject(new Error('Cancelado'));
-      return;
-    }
+async function querySingleNtp(server, timeoutMs = 2600, signal = null) {
+  checkAborted(signal);
 
+  // Resolve IPv4 BEFORE capturing t1 so DNS lookup latency never skews offsetMs!
+  let ip = server.host;
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(server.host)) {
+    const lookup = await dns.promises.lookup(server.host, { family: 4 });
+    ip = lookup.address;
+  }
+  checkAborted(signal);
+
+  return new Promise((resolve, reject) => {
     const socket = dgram.createSocket('udp4');
     let settled = false;
     let t1 = 0;
 
-    const finish = (err, val) => {
-      if (settled) return;
-      settled = true;
+    const cleanup = () => {
       clearTimeout(timer);
       if (signal) signal.removeEventListener('abort', onAbort);
       try { socket.close(); } catch {}
-      if (err) reject(err);
-      else resolve(val);
     };
 
-    const onAbort = () => finish(new Error('Cancelado'));
+    const finish = (err, res) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (err) reject(err);
+      else resolve(res);
+    };
+
+    const onAbort = () => finish(new Error('Consulta NTP cancelada.'));
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
 
     const timer = setTimeout(() => {
       finish(new Error(`Timeout NTP (${server.host})`));
     }, timeoutMs);
-    if (timer.unref) timer.unref();
 
     socket.on('error', (err) => finish(err));
 
     socket.on('message', (msg) => {
       const t4 = Date.now();
       if (!msg || msg.length < 48) {
-        return finish(new Error('Resposta NTP inválida'));
+        return finish(new Error(`Pacote NTP inválido de ${server.host}`));
       }
+      const li = (msg[0] >> 6) & 0x03;
       const mode = msg[0] & 0x07;
       const stratum = msg[1];
-      if (mode !== 4 || stratum === 0 || stratum > 15) {
-        return finish(new Error(`Resposta NTP não sincronizada (stratum=${stratum})`));
+      if (li === 3 || mode !== 4 || stratum === 0 || stratum > 15) {
+        return finish(new Error(`Resposta NTP não sincronizada (${server.host}, LI=${li}, stratum=${stratum})`));
       }
       const t2 = parseNtpTimestampMs(msg, 32);
       const t3 = parseNtpTimestampMs(msg, 40);
-      if (t2 == null || t3 == null) {
-        return finish(new Error('Timestamp NTP vazio'));
+      if (!Number.isFinite(t2) || !Number.isFinite(t3) || t3 < 946684800000) {
+        return finish(new Error(`Timestamp NTP inválido de ${server.host}`));
       }
-      const rttMs = Math.max(0, Math.round((t4 - t1) - (t3 - t2)));
+
+      const rttMs = Math.max(0, (t4 - t1) - (t3 - t2));
       const offsetMs = Math.round(((t2 - t1) + (t3 - t4)) / 2);
-      const serverUtcMs = Math.round(t4 + offsetMs);
+      const serverUtcMs = t4 + offsetMs;
+
       finish(null, {
         protocol: 'NTP',
-        host: server.host,
         source: `${server.label} (${server.host})`,
+        host: server.host,
         stratum,
-        rttMs,
+        rttMs: Math.round(rttMs),
         localUtcMs: t4,
         serverUtcMs,
         offsetMs,
@@ -223,138 +332,161 @@ function querySingleNtp(server, timeoutMs = 2400, signal = null) {
     const packet = Buffer.alloc(48);
     packet[0] = 0x23; // LI=0, VN=4, Mode=3 (client)
     t1 = Date.now();
-    socket.send(packet, 0, 48, 123, server.host, (err) => {
+    socket.send(packet, 0, 48, 123, ip, (err) => {
       if (err) finish(err);
     });
   });
 }
 
-function querySingleHttpDate(endpoint, timeoutMs = 3000, signal = null) {
+function querySingleHttpDate(src, timeoutMs = 3200, signal = null) {
   return new Promise((resolve, reject) => {
-    if (signal && signal.aborted) {
-      reject(new Error('Cancelado'));
-      return;
-    }
-
+    if (signal && signal.aborted) return reject(new Error('Consulta HTTP cancelada.'));
     let settled = false;
-    const t1 = Date.now();
+    let t1 = Date.now();
 
-    const finish = (err, val) => {
+    const finish = (err, res) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
       if (signal) signal.removeEventListener('abort', onAbort);
       if (err) reject(err);
-      else resolve(val);
+      else resolve(res);
     };
 
-    const req = http.request(endpoint.url, { method: 'HEAD', timeout: timeoutMs }, (res) => {
-      const t4 = Date.now();
-      res.resume();
-      const dateHeader = res.headers && res.headers.date;
-      if (!dateHeader) {
-        return finish(new Error(`Sem cabeçalho Date (${endpoint.url})`));
+    const sep = src.path.includes('?') ? '&' : '?';
+    const req = http.request(
+      {
+        host: src.host,
+        port: 80,
+        path: `${src.path}${sep}_t=${Date.now()}`,
+        method: 'HEAD',
+        headers: {
+          'Cache-Control': 'no-cache, no-store',
+          Pragma: 'no-cache',
+          'User-Agent': 'PulseControl-ClockSync/2.7',
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const t4 = Date.now();
+        res.resume();
+        const dateHeader = res.headers && res.headers.date;
+        if (!dateHeader) {
+          return finish(new Error(`Cabeçalho Date ausente em ${src.host}`));
+        }
+        const parsedMs = Date.parse(dateHeader);
+        if (!Number.isFinite(parsedMs) || parsedMs < 946684800000) {
+          return finish(new Error(`Data HTTP inválida de ${src.host}`));
+        }
+        const rttMs = Math.max(0, t4 - t1);
+        const serverUtcMs = parsedMs + 500 + Math.round(rttMs / 2);
+        const offsetMs = Math.round(serverUtcMs - t4);
+
+        finish(null, {
+          protocol: 'HTTP',
+          source: `${src.label} (${src.host})`,
+          host: src.host,
+          stratum: null,
+          rttMs: Math.round(rttMs),
+          localUtcMs: t4,
+          serverUtcMs,
+          offsetMs,
+        });
       }
-      const parsed = Date.parse(dateHeader);
-      if (!Number.isFinite(parsed)) {
-        return finish(new Error(`Cabeçalho Date inválido (${dateHeader})`));
-      }
-      const rttMs = Math.max(0, t4 - t1);
-      // HTTP Date has 1-second resolution; add half-second + half-RTT estimate
-      const serverUtcMs = Math.round(parsed + 500 + rttMs / 2);
-      const offsetMs = Math.round(serverUtcMs - t4);
-      finish(null, {
-        protocol: 'HTTP',
-        host: new URL(endpoint.url).hostname,
-        source: `${endpoint.label} (HTTP — fallback sem UDP 123)`,
-        stratum: null,
-        rttMs,
-        localUtcMs: t4,
-        serverUtcMs,
-        offsetMs,
-      });
-    });
+    );
 
     const onAbort = () => {
-      try { req.destroy(); } catch {}
-      finish(new Error('Cancelado'));
+      req.destroy(new Error('Consulta HTTP cancelada.'));
     };
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
 
-    const timer = setTimeout(() => {
-      try { req.destroy(); } catch {}
-      finish(new Error(`Timeout HTTP (${endpoint.url})`));
-    }, timeoutMs);
-    if (timer.unref) timer.unref();
+    req.on('socket', (sock) => {
+      sock.once('connect', () => {
+        t1 = Date.now();
+      });
+    });
 
+    req.on('timeout', () => {
+      req.destroy(new Error(`Timeout HTTP (${src.host})`));
+    });
     req.on('error', (err) => finish(err));
     req.end();
   });
 }
 
-async function fetchNetworkUtcTime() {
-  // 1) Try multiple NTP servers in parallel — fastest valid Stratum 1–15 wins
-  const ntpAc = new AbortController();
-  try {
-    return await Promise.any(NTP_SERVERS.map((s) => querySingleNtp(s, 2400, ntpAc.signal)));
-  } catch {
-    // UDP 123 may be blocked by ISP/router/firewall — fall back to plain HTTP Date header
-    // (Plain HTTP avoids TLS certificate date catch-22 when the PC clock is off by years!)
-  } finally {
-    ntpAc.abort();
+/**
+ * Consulta servidores NTP em paralelo e escolhe a amostra de menor latência (RTT)
+ * para máxima precisão; se UDP 123 estiver bloqueado, cai automaticamente para HTTP Date.
+ */
+async function fetchNetworkUtcTime(signal = null) {
+  checkAborted(signal);
+  const ntpResults = await Promise.allSettled(
+    NTP_SERVERS.map((s) => querySingleNtp(s, 2500, signal))
+  );
+  const validNtp = ntpResults
+    .filter((r) => r.status === 'fulfilled' && r.value)
+    .map((r) => r.value)
+    .sort((a, b) => a.rttMs - b.rttMs);
+
+  if (validNtp.length > 0) {
+    return validNtp[0];
   }
 
-  const httpAc = new AbortController();
-  try {
-    return await Promise.any(HTTP_TIME_ENDPOINTS.map((ep) => querySingleHttpDate(ep, 3200, httpAc.signal)));
-  } catch {
-    throw new Error(
-      'Não foi possível consultar nenhum servidor de horário (NTP UDP 123 nem HTTP). Verifique sua conexão com a internet.'
-    );
-  } finally {
-    httpAc.abort();
+  checkAborted(signal);
+  const httpResults = await Promise.allSettled(
+    HTTP_TIME_SOURCES.map((s) => querySingleHttpDate(s, 3200, signal))
+  );
+  const validHttp = httpResults
+    .filter((r) => r.status === 'fulfilled' && r.value)
+    .map((r) => r.value)
+    .sort((a, b) => a.rttMs - b.rttMs);
+
+  if (validHttp.length > 0) {
+    return validHttp[0];
   }
+
+  throw new Error(
+    'Não foi possível consultar nenhum servidor de horário (NTP.br, Cloudflare, Google ou HTTP). Verifique sua conexão com a internet.'
+  );
 }
 
 async function queryW32TimeStatus() {
-  const [qRes, qcRes] = await Promise.all([
-    winutil.runCommand('sc.exe', ['query', 'w32time'], { timeoutMs: 5000 }).catch(() => ({ stdout: '' })),
-    winutil.runCommand('sc.exe', ['qc', 'w32time'], { timeoutMs: 5000 }).catch(() => ({ stdout: '' })),
-  ]);
-  const qOut = String(qRes.stdout || '');
-  const qcOut = String(qcRes.stdout || '');
-  const running = /:\s*4\b|RUNNING/i.test(qOut);
-  let startType = 'unknown';
-  if (/:\s*2\b|AUTO_START/i.test(qcOut)) startType = 'auto';
-  else if (/:\s*3\b|DEMAND_START/i.test(qcOut)) startType = 'manual';
-  else if (/:\s*4\b|DISABLED/i.test(qcOut)) startType = 'disabled';
+  try {
+    const [qRes, cRes] = await Promise.all([
+      winutil.runCommand('sc.exe', ['query', 'w32time'], { timeoutMs: 4000 }),
+      winutil.runCommand('sc.exe', ['qc', 'w32time'], { timeoutMs: 4000 }),
+    ]);
+    const qOut = `${qRes.stdout || ''}\n${qRes.stderr || ''}`;
+    const cOut = `${cRes.stdout || ''}\n${cRes.stderr || ''}`;
 
-  const statusText = running
-    ? 'Em execução'
-    : startType === 'disabled'
-      ? 'Desativado'
-      : 'Parado';
+    const running = /(?:STATE|ESTADO)\s*:\s*4\b|RUNNING/i.test(qOut);
+    let startType = 'unknown';
+    if (/(?:START_TYPE|TIPO_IN[IÍ]CIO)\s*:\s*2\b|AUTO_START/i.test(cOut)) startType = 'auto';
+    else if (/(?:START_TYPE|TIPO_IN[IÍ]CIO)\s*:\s*3\b|DEMAND_START/i.test(cOut)) startType = 'manual';
+    else if (/(?:START_TYPE|TIPO_IN[IÍ]CIO)\s*:\s*4\b|DISABLED/i.test(cOut)) startType = 'disabled';
 
-  return { running, startType, statusText };
+    return {
+      running,
+      startType,
+      statusText: running ? 'Em execução' : startType === 'disabled' ? 'Desativado' : 'Parado',
+    };
+  } catch {
+    return { running: false, startType: 'unknown', statusText: 'Indisponível' };
+  }
 }
 
-async function readClockEnvironment() {
-  const [w32time, utcSnap, isAdmin, tzRes] = await Promise.all([
-    queryW32TimeStatus(),
-    winutil
-      .regSnapshot('HKLM', 'SYSTEM\\CurrentControlSet\\Control\\TimeZoneInformation', 'RealTimeIsUniversal')
-      .catch(() => ({ exists: false, value: null })),
-    winutil.isAdmin().catch(() => false),
-    winutil
-      .runCommand('tzutil.exe', ['/g'], { timeoutMs: 4000 })
-      .catch(() => ({ code: 1, stdout: '' })),
-  ]);
-
+async function queryWindowsTimezone() {
+  let windowsTzName = '';
+  try {
+    const res = await winutil.runCommand('tzutil.exe', ['/g'], { timeoutMs: 3000 });
+    if (res.ok && res.stdout) windowsTzName = res.stdout.trim();
+  } catch {
+    // ignore
+  }
   const iana = (() => {
     try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local';
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
     } catch {
-      return 'Local';
+      return '';
     }
   })();
   const offsetMin = -new Date().getTimezoneOffset();
@@ -362,181 +494,297 @@ async function readClockEnvironment() {
   const absMin = Math.abs(offsetMin);
   const hh = String(Math.floor(absMin / 60)).padStart(2, '0');
   const mm = String(absMin % 60).padStart(2, '0');
-  const windowsName = tzRes && tzRes.code === 0 ? String(tzRes.stdout || '').trim() : '';
+  const utcLabel = `UTC${sign}${hh}:${mm}`;
 
   return {
-    w32time,
-    utcBiosClock: Boolean(utcSnap && utcSnap.exists && Number(utcSnap.value) === 1),
-    isAdmin,
-    timezone: {
-      iana,
-      windowsName,
-      utcOffsetMinutes: offsetMin,
-      label: `${windowsName || iana} (UTC${sign}${hh}:${mm})`,
-    },
+    iana,
+    windowsName: windowsTzName,
+    utcOffsetMinutes: offsetMin,
+    label: windowsTzName ? `${windowsTzName} (${utcLabel})` : `${iana || 'Local'} (${utcLabel})`,
   };
 }
 
-function classifyOffset(absOffsetMs) {
-  if (absOffsetMs <= 2000) return 'ok';
-  if (absOffsetMs <= 60000) return 'warn';
-  return 'error';
+async function queryUtcBiosMode() {
+  try {
+    const snap = await winutil.regSnapshot(
+      'HKLM',
+      'SYSTEM\\CurrentControlSet\\Control\\TimeZoneInformation',
+      'RealTimeIsUniversal'
+    );
+    return !!(snap && snap.exists && Number(snap.value) === 1);
+  } catch {
+    return false;
+  }
 }
 
-/**
- * Verifica o horário do computador comparando com servidores oficiais (NTP.br / Cloudflare / Google / HTTP Date).
- */
-async function checkClock() {
-  const [netTime, env] = await Promise.all([fetchNetworkUtcTime(), readClockEnvironment()]);
-  const absOffsetMs = Math.abs(netTime.offsetMs);
-  const status = classifyOffset(absOffsetMs);
+async function checkClock(signal = null) {
+  const [net, w32time, timezone, utcBiosClock, admin] = await Promise.all([
+    fetchNetworkUtcTime(signal),
+    queryW32TimeStatus(),
+    queryWindowsTimezone(),
+    queryUtcBiosMode(),
+    winutil.isAdmin().catch(() => false),
+  ]);
+
+  const absOffsetMs = Math.abs(net.offsetMs);
+  let status = 'ok';
+  if (absOffsetMs > 10000) status = 'error';
+  else if (absOffsetMs > 2000) status = 'warn';
 
   return {
     ok: true,
     checkedAt: Date.now(),
-    localUtcMs: netTime.localUtcMs,
-    serverUtcMs: netTime.serverUtcMs,
-    offsetMs: netTime.offsetMs,
+    localUtcMs: net.localUtcMs,
+    serverUtcMs: net.serverUtcMs,
+    offsetMs: net.offsetMs,
     absOffsetMs,
     status,
-    source: netTime.source,
-    protocol: netTime.protocol,
-    host: netTime.host,
-    rttMs: netTime.rttMs,
-    stratum: netTime.stratum,
-    timezone: env.timezone,
-    w32time: env.w32time,
-    utcBiosClock: env.utcBiosClock,
-    isAdmin: env.isAdmin,
+    source: net.source,
+    protocol: net.protocol,
+    host: net.host,
+    rttMs: net.rttMs,
+    stratum: net.stratum,
+    timezone,
+    w32time,
+    utcBiosClock,
+    isAdmin: admin,
   };
 }
 
-async function setSystemUtcTime(targetUtcMs) {
+// Method 1: Native Win32 SetSystemTime via pulse_clock_helper_v2.exe with SeSystemtimePrivilege & live --offset
+async function tryWin32HelperOffset(offsetMs, signal) {
+  checkAborted(signal);
   const helperExe = await ensureClockHelper();
-  if (helperExe) {
-    const res = await winutil.runCommand(helperExe, [String(Math.round(targetUtcMs))], { timeoutMs: 12000 });
-    if (res.code === 0) return { method: 'SetSystemTime (Win32)' };
-    throw new Error(`Falha ao definir horário do sistema: ${(res.stderr || res.stdout || `código ${res.code}`).trim()}`);
+  if (!helperExe || !fs.existsSync(helperExe)) {
+    throw new Error('Helper nativo pulse_clock_helper_v2.exe indisponível.');
   }
-
-  // Fallback via PowerShell P/Invoke SetSystemTime if csc.exe is absent
-  const dt = new Date(Math.round(targetUtcMs));
-  const ps = `
-$ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-public class PulseSetSysTimePs {
-  [StructLayout(LayoutKind.Sequential)]
-  public struct SYSTEMTIME {
-    public ushort wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds;
+  const res = await winutil.runCommand(helperExe, ['--offset', String(Math.round(offsetMs))], {
+    timeoutMs: 12000,
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error((res.stderr || res.stdout || `código ${res.code}`).trim());
   }
-  [DllImport("kernel32.dll", SetLastError = true)]
-  public static extern bool SetSystemTime(ref SYSTEMTIME st);
+  return { method: 'Win32 SetSystemTime (nativo)', detail: (res.stdout || '').trim() };
 }
-"@
-$st = New-Object PulseSetSysTimePs+SYSTEMTIME
-$st.wYear = ${dt.getUTCFullYear()}; $st.wMonth = ${dt.getUTCMonth() + 1}; $st.wDay = ${dt.getUTCDate()}
-$st.wHour = ${dt.getUTCHours()}; $st.wMinute = ${dt.getUTCMinutes()}; $st.wSecond = ${dt.getUTCSeconds()}; $st.wMilliseconds = ${dt.getUTCMilliseconds()}
-if (-not [PulseSetSysTimePs]::SetSystemTime([ref]$st)) { throw "SetSystemTime falhou (Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))" }
-`;
-  const res = await winutil.runPowerShell(ps, { timeoutMs: 20000 });
-  if (res.code !== 0) {
-    throw new Error(`Falha ao definir horário do sistema: ${(res.stderr || res.stdout).trim()}`);
+
+// Method 2: PowerShell native Set-Date (zero-compile, AV-safe, acquires SeSystemtimePrivilege automatically)
+async function tryPowerShellSetDate(offsetMs, signal) {
+  checkAborted(signal);
+  const delta = Math.round(offsetMs);
+  const ps = [
+    '$ErrorActionPreference = "Stop"',
+    `$target = [DateTime]::UtcNow.AddMilliseconds(${delta}).ToLocalTime()`,
+    'Set-Date -Date $target | Out-Null',
+    'Write-Output ("OK " + $target.ToUniversalTime().ToString("o"))',
+  ].join('\n');
+  const res = await winutil.runPowerShell(ps, { timeoutMs: 15000, signal });
+  if (!res.ok) {
+    throw new Error((res.stderr || res.stdout || `código ${res.code}`).trim());
   }
-  return { method: 'SetSystemTime (PowerShell)' };
+  return { method: 'PowerShell Set-Date (fallback)', detail: (res.stdout || '').trim() };
+}
+
+// Method 3: Repair w32time service (Auto + Unlimited Phase Correction + NTP.br/Cloudflare/Google + Force Resync)
+async function configureAndForceW32Time(log, signal, forceResync = false) {
+  checkAborted(signal);
+  const ps = [
+    '$ErrorActionPreference = "Continue"',
+    'sc.exe config w32time start= auto | Out-Null',
+    '$cfgKey = "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\W32Time\\Config"',
+    'if (Test-Path $cfgKey) {',
+    '  Set-ItemProperty -Path $cfgKey -Name "MaxPosPhaseCorrection" -Value 0xFFFFFFFF -Type DWord -ErrorAction SilentlyContinue',
+    '  Set-ItemProperty -Path $cfgKey -Name "MaxNegPhaseCorrection" -Value 0xFFFFFFFF -Type DWord -ErrorAction SilentlyContinue',
+    '}',
+    '$svc = Get-Service -Name w32time -ErrorAction SilentlyContinue',
+    'if ($svc -and $svc.Status -ne "Running") {',
+    '  Start-Service -Name w32time -ErrorAction SilentlyContinue',
+    '  $svc.WaitForStatus("Running", [TimeSpan]::FromSeconds(8))',
+    '}',
+    '& w32tm.exe /config /manualpeerlist:"a.st1.ntp.br,0x9 time.cloudflare.com,0x9 time.google.com,0x9 time.windows.com,0x9" /syncfromflags:manual /reliable:YES /update | Out-Null',
+    forceResync ? '& w32tm.exe /resync /force 2>&1 | Out-String' : 'Write-Output "CONFIGURED_OK"',
+  ].join('\n');
+
+  const res = await winutil.runPowerShell(ps, { timeoutMs: 22000, signal });
+  if (!res.ok) {
+    const errText = (res.stderr || res.stdout || '').trim();
+    log(`Aviso ao configurar serviço w32time: ${errText || 'falha não crítica'}`, 'warn');
+    return { ok: false, error: errText || 'Falha ao configurar w32time' };
+  }
+  return { ok: true, output: (res.stdout || '').trim() };
 }
 
 /**
- * Corrige o horário do sistema diretamente via Win32 SetSystemTime (funciona mesmo com desvios de anos
- * ou porta UDP 123 bloqueada) e configura o serviço w32time com NTP.br + Cloudflare.
- * @param {{ dryRun?: boolean, configureNtp?: boolean, onLog?: Function }} [opts]
+ * Corrige o horário do Windows com pipeline multi-fallback verificado:
+ *   1) Win32 SetSystemTime com SeSystemtimePrivilege e --offset ao vivo
+ *   2) PowerShell Set-Date nativo (sem csc.exe / imune a bloqueio de .exe)
+ *   3) Reparo completo do w32time (Auto + MaxPhaseCorrection ilimitado + w32tm /resync /force)
+ *   4) Re-consulta oficial e segunda tentativa com nova amostra caso o desvio persista > 2s
  */
 async function syncClock(opts = {}) {
   const dryRun = Boolean(opts.dryRun);
   const configureNtp = opts.configureNtp !== false;
-  const log = (msg, level = 'info') => {
-    if (typeof opts.onLog === 'function') opts.onLog(msg, level);
+  const signal = opts.signal || null;
+  const log = (msg, level = 'info', progress = null) => {
+    if (typeof opts.onLog === 'function') opts.onLog(msg, level, progress);
   };
 
-  log('Consultando horário oficial em servidores NTP.br / Cloudflare / Google...');
-  const before = await checkClock();
+  checkAborted(signal);
+  log('Consultando servidores oficiais (NTP.br, Cloudflare, Google e HTTP)...', 'info', 10);
+  const before = await checkClock(signal);
   const beforeOffsetMs = before.offsetMs;
-  log(`Fonte: ${before.source} (RTT ${before.rttMs} ms) — diferença atual: ${(beforeOffsetMs / 1000).toFixed(2)}s`);
+
+  if (before.protocol === 'HTTP') {
+    log('Porta UDP 123 (NTP) indisponível — usando fallback HTTP Date.', 'warn', 20);
+  }
+  log(
+    `Horário oficial obtido via ${before.source} (${before.protocol}, latência ${before.rttMs} ms). Diferença atual: ${beforeOffsetMs >= 0 ? '+' : ''}${(beforeOffsetMs / 1000).toFixed(2)} s.`,
+    'info',
+    25
+  );
 
   if (dryRun) {
-    log('[SIMULAÇÃO] Ajustaria o relógio do Windows via SetSystemTime (UTC) e configuraria w32time com NTP.br.', 'info');
+    log('[Simulação] Aplicaria correção de horário via Win32 SetSystemTime / PowerShell Set-Date.', 'info', 70);
+    if (configureNtp) {
+      log('[Simulação] Configuraria serviço w32time em modo Automático com NTP.br + Cloudflare.', 'info', 90);
+    }
+    log('[Simulação] Concluído sem alterar o relógio do Windows.', 'success', 100);
     return {
       ok: true,
       dryRun: true,
       beforeOffsetMs,
-      afterOffsetMs: 0,
+      afterOffsetMs: beforeOffsetMs,
+      method: 'Simulação (Dry-Run)',
       source: before.source,
       protocol: before.protocol,
-      method: 'Simulação',
+      usedHttpFallback: before.protocol === 'HTTP',
       w32timeConfigured: false,
+      attempts: [],
       check: before,
     };
   }
 
-  if (!before.isAdmin) {
+  const admin = await winutil.isAdmin().catch(() => false);
+  if (!admin) {
     throw new Error('Ajustar o relógio do Windows exige privilégios de Administrador.');
   }
 
-  // Compute exact live UTC right before calling SetSystemTime
-  const targetUtcMs = Date.now() + beforeOffsetMs;
-  log('Aplicando horário UTC exato via Win32 SetSystemTime...');
-  const setInfo = await setSystemUtcTime(targetUtcMs);
-  log(`Horário do sistema atualizado via ${setInfo.method}.`, 'success');
+  const attempts = [];
+  let appliedMethod = '';
+  let after = before;
+  let currentOffsetMs = beforeOffsetMs;
 
-  let w32timeConfigured = false;
-  if (configureNtp) {
+  // Step 1: Try Win32 native helper (live --offset)
+  checkAborted(signal);
+  log('Etapa 1/3: Aplicando ajuste preciso via API nativa Win32 (SetSystemTime + SeSystemtimePrivilege)...', 'info', 40);
+  try {
+    const r1 = await tryWin32HelperOffset(currentOffsetMs, signal);
+    appliedMethod = r1.method;
+    attempts.push({ method: r1.method, ok: true });
+    log(`Ajuste aplicado via ${r1.method}. Verificando precisão...`, 'info', 52);
+    after = await checkClock(signal);
+    currentOffsetMs = after.offsetMs;
+  } catch (err1) {
+    attempts.push({ method: 'Win32 SetSystemTime', ok: false, error: err1.message });
+    log(`Fallback 1 (Win32) falhou: ${err1.message}. Tentando PowerShell Set-Date...`, 'warn', 50);
+  }
+
+  // Step 2: Fallback to native PowerShell Set-Date if still > 1.5s off or Method 1 failed
+  if (!appliedMethod || Math.abs(currentOffsetMs) > 1500) {
+    checkAborted(signal);
+    log('Etapa 2/3: Aplicando ajuste via PowerShell nativo (Set-Date)...', 'info', 62);
     try {
-      if (before.w32time.startType === 'disabled') {
-        log('Reativando serviço Horário do Windows (w32time)...');
-        await winutil.runCommand('sc.exe', ['config', 'w32time', 'start=', 'demand'], { timeoutMs: 8000 });
-      }
-      if (!before.w32time.running) {
-        await winutil.runCommand('sc.exe', ['start', 'w32time'], { timeoutMs: 8000 });
-      }
-      log('Configurando servidores NTP confiáveis (NTP.br + Cloudflare + Windows)...');
-      const cfg = await winutil.runCommand(
-        'w32tm.exe',
-        [
-          '/config',
-          '/manualpeerlist:a.st1.ntp.br,0x8 time.cloudflare.com,0x8 time.windows.com,0x8',
-          '/syncfromflags:manual',
-          '/reliable:YES',
-          '/update',
-        ],
-        { timeoutMs: 10000 }
-      );
-      w32timeConfigured = cfg.code === 0;
-      await winutil.runCommand('w32tm.exe', ['/resync', '/nowait'], { timeoutMs: 8000 }).catch(() => {});
-    } catch {
-      // Non-fatal: system clock was already set directly via SetSystemTime
+      // Fresh network sample right before Set-Date so delta is 100% live
+      const fresh = await fetchNetworkUtcTime(signal);
+      const r2 = await tryPowerShellSetDate(fresh.offsetMs, signal);
+      appliedMethod = r2.method;
+      attempts.push({ method: r2.method, ok: true });
+      log(`Ajuste aplicado via ${r2.method}. Verificando precisão...`, 'info', 72);
+      after = await checkClock(signal);
+      currentOffsetMs = after.offsetMs;
+    } catch (err2) {
+      attempts.push({ method: 'PowerShell Set-Date', ok: false, error: err2.message });
+      log(`Fallback 2 (PowerShell Set-Date) falhou: ${err2.message}.`, 'warn', 72);
     }
   }
 
-  log('Reverificando precisão do horário...');
-  const after = await checkClock();
-  log(`Sincronização concluída! Diferença atual: ${(after.offsetMs / 1000).toFixed(2)}s.`, 'success');
+  // Step 3: Configure w32time (Auto + unlimited phase correction) and force resync if still > 2s off
+  let w32timeConfigured = false;
+  let w32timeError = null;
+  const needForceResync = !appliedMethod || Math.abs(currentOffsetMs) > 2000;
+
+  if (configureNtp || needForceResync) {
+    checkAborted(signal);
+    log(
+      needForceResync
+        ? 'Etapa 3/3: Reparando serviço w32time e forçando sincronização oficial (w32tm /resync /force)...'
+        : 'Etapa 3/3: Configurando serviço w32time em modo Automático com NTP.br + Cloudflare...',
+      'info',
+      82
+    );
+    const w32Res = await configureAndForceW32Time(log, signal, needForceResync);
+    w32timeConfigured = w32Res.ok;
+    w32timeError = w32Res.ok ? null : w32Res.error;
+    if (needForceResync) {
+      attempts.push({ method: 'w32tm /resync /force', ok: w32Res.ok, error: w32Res.error });
+      if (w32Res.ok && !appliedMethod) appliedMethod = 'Serviço Windows Time (w32tm /resync /force)';
+      await new Promise((r) => setTimeout(r, 900));
+    }
+  }
+
+  // Final authoritative verification
+  checkAborted(signal);
+  log('Reverificando precisão final com servidores oficiais...', 'info', 93);
+  after = await checkClock(signal);
+  const afterOffsetMs = after.offsetMs;
+  const syncedOk = Math.abs(afterOffsetMs) <= 2000;
+
+  if (!syncedOk) {
+    const errSummary = `O relógio ainda apresenta desvio de ${(afterOffsetMs / 1000).toFixed(2)} s após todos os fallbacks. Verifique se há política de domínio (GPO), VM/Hyper-V sincronizando o host ou bloqueio de antivírus.`;
+    log(errSummary, 'error', 100);
+    return {
+      ok: false,
+      dryRun: false,
+      error: errSummary,
+      beforeOffsetMs,
+      afterOffsetMs,
+      method: appliedMethod || 'Nenhum método conseguiu reduzir o desvio',
+      source: after.source,
+      protocol: after.protocol,
+      usedHttpFallback: before.protocol === 'HTTP' || after.protocol === 'HTTP',
+      w32timeConfigured,
+      w32timeError,
+      attempts,
+      check: after,
+    };
+  }
+
+  log(
+    `Horário corrigido com sucesso via ${appliedMethod || 'NTP'}! Antes: ${beforeOffsetMs >= 0 ? '+' : ''}${(beforeOffsetMs / 1000).toFixed(2)} s → Agora: ${afterOffsetMs >= 0 ? '+' : ''}${(afterOffsetMs / 1000).toFixed(2)} s.`,
+    'success',
+    100
+  );
 
   return {
     ok: true,
     dryRun: false,
     beforeOffsetMs,
-    afterOffsetMs: after.offsetMs,
+    afterOffsetMs,
+    method: appliedMethod || 'Win32 SetSystemTime',
     source: after.source,
     protocol: after.protocol,
-    method: setInfo.method,
+    usedHttpFallback: before.protocol === 'HTTP' || after.protocol === 'HTTP',
     w32timeConfigured,
+    w32timeError,
+    attempts,
     check: after,
   };
 }
 
 module.exports = {
+  NTP_SERVERS,
+  HTTP_TIME_SOURCES,
+  fetchNetworkUtcTime,
   checkClock,
   syncClock,
-  NTP_SERVERS,
 };

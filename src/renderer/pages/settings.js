@@ -172,7 +172,7 @@
             </div>
 
             <div class="kv-list" style="margin-bottom:10px;">
-              <div class="kv-row"><span class="kv-key">Versão instalada</span><span class="kv-val mono">v${esc(info.version || '2.7.10')}</span></div>
+              <div class="kv-row"><span class="kv-key">Versão instalada</span><span class="kv-val mono">v${esc(info.version || '2.7.11')}</span></div>
               <div class="kv-row"><span class="kv-key">Canal de releases</span><span id="setUpdaterChannel" class="kv-val mono">Carregando...</span></div>
             </div>
 
@@ -184,7 +184,7 @@
             <div class="card-header" style="margin-bottom:10px;">
               <div>
                 <h3 class="card-title" style="margin:0;font-size:15px;">Sobre o PulseControl</h3>
-                <p class="card-subtitle" style="margin-top:3px;">v${esc(info.version || '2.7.10')} · 100% Local · Sem conta · Sem bloqueio por PC</p>
+                <p class="card-subtitle" style="margin-top:3px;">v${esc(info.version || '2.7.11')} · 100% Local · Sem conta · Sem bloqueio por PC</p>
               </div>
               <span class="badge badge-ok">100% Local & Livre</span>
             </div>
@@ -194,7 +194,7 @@
             </p>
 
             <div class="kv-list">
-              <div class="kv-row"><span class="kv-key">Versão</span><span class="kv-val mono">v${esc(info.version || '2.7.10')}</span></div>
+              <div class="kv-row"><span class="kv-key">Versão</span><span class="kv-val mono">v${esc(info.version || '2.7.11')}</span></div>
               <div class="kv-row"><span class="kv-key">Privilégios atuais</span><span class="kv-val">${info.isAdmin ? '<span class="badge badge-ok">Administrador</span>' : '<span class="badge badge-warn">Usuário Padrão</span>'}</span></div>
               <div class="kv-row"><span class="kv-key">Pasta de dados local</span><span class="kv-val mono">${esc(info.dataDir || '%LOCALAPPDATA%\\PulseControl')}</span></div>
               <div class="kv-row"><span class="kv-key">Runtime</span><span class="kv-val mono">${esc(`Electron ${info.electron || '—'} · Node ${info.node || '—'} · ${info.arch || 'x64'}`)}</span></div>
