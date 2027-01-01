@@ -78,7 +78,7 @@ const IPC = {
 
   // Relógio & Sincronização de Hora (NTP / HTTP Date / Win32 SetSystemTime)
   CLOCK_CHECK: 'clock:check',
-  CLOCK_SYNC: 'clock:sync',            // { dryRun?: boolean, configureNtp?: boolean }
+  CLOCK_SYNC: 'clock:sync',            // { dryRun?: boolean, configureNtp?: boolean, taskId?: string }
 
   // Drivers (Inventário rápido Control\Class + Windows Update WHQL + Backup pnputil)
   DRIVERS_LIST: 'drivers:list',

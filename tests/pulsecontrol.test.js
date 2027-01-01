@@ -770,10 +770,10 @@ test('autostart.js: TASK_NAME, escapeXml, buildTaskXml, and safe dryRun paths', 
   }
 });
 
-test('package.json: v2.7.10 version, requireAdministrator manifest, asarUnpack PawnIO, pulseUpdater, and NSIS custom installer include', () => {
+test('package.json: v2.7.11 version, requireAdministrator manifest, asarUnpack PawnIO, pulseUpdater, and NSIS custom installer include', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-  assert.equal(pkg.version, '2.7.10');
+  assert.equal(pkg.version, '2.7.11');
   assert.ok(Array.isArray(pkg.build?.asarUnpack) && pkg.build.asarUnpack.includes('src/backend/pawnio/**'));
   assert.equal(pkg.build?.win?.requestedExecutionLevel, 'requireAdministrator');
   assert.equal(pkg.build?.nsis?.include, 'build/installer.nsh');
@@ -1376,7 +1376,9 @@ test('v2.3.0 clock.js: NTP/HTTP checkClock(), safe dryRun syncClock(), and Reló
 
   const pageSrc = fs.readFileSync(path.join(SRC, 'renderer', 'pages', 'clock.js'), 'utf8');
   assert.ok(pageSrc.includes('window.PulsePages.clock'), 'clock.js page must register window.PulsePages.clock');
-  assert.ok(pageSrc.includes('document.hidden') && pageSrc.includes('document.hasFocus()'), 'clock.js timer must be focus/visibility-gated');
+  assert.ok(pageSrc.includes('document.hidden') && pageSrc.includes('A.runTask'), 'clock.js timer must be visibility-gated and runSync must use A.runTask (background mode)');
+  const clockBackendSrc = fs.readFileSync(path.join(BACKEND, 'clock.js'), 'utf8');
+  assert.ok(clockBackendSrc.includes('SeSystemtimePrivilege') && clockBackendSrc.includes('--offset') && clockBackendSrc.includes('tryPowerShellSetDate') && clockBackendSrc.includes('MaxPosPhaseCorrection'), 'clock.js backend must support SeSystemtimePrivilege + live --offset + PowerShell Set-Date + w32time multi-fallback');
 
   const repairSrc = fs.readFileSync(path.join(BACKEND, 'repair.js'), 'utf8');
   assert.ok(repairSrc.includes('runOnlineDiskScan') && repairSrc.includes('Repair-Volume') && repairSrc.includes('chcp 65001'), 'repair.js must use UTF-8 console + Repair-Volume fallback for online disk scan');
@@ -1462,10 +1464,10 @@ test('v2.7.0 updater.js: HTTPS domain allowlist, semver comparison, filename val
   // Config contract
   const cfg = updater.getUpdaterConfig();
   assert.equal(cfg.provider, 'github');
-  assert.equal(cfg.currentVersion, '2.7.10');
+  assert.equal(cfg.currentVersion, '2.7.11');
   assert.equal(typeof cfg.configured, 'boolean');
 
-  // Auto-popup + silent update + formatted post-update Patch Notes (v2.7.10)
+  // Auto-popup + silent update + formatted post-update Patch Notes (v2.7.11)
   assert.equal(typeof updater.downloadUpdate, 'function');
   assert.equal(typeof updater.applyDownloadedUpdate, 'function');
   assert.equal(typeof updater.consumePendingPatchNotes, 'function');
