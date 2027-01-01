@@ -38,6 +38,7 @@ const DEFAULT_SETTINGS = {
   theme: 'dark',
   sidebarCollapsed: false,
   defenderPromptDismissed: false,
+  defenderPromptVersion: '',
 };
 
 // Default persisted Overlay de Jogo configuration (never shown on startup or smoke-test)
@@ -962,6 +963,12 @@ function saveSettings(partial) {
     }
     if (typeof partial.sidebarCollapsed === 'boolean') {
       next.sidebarCollapsed = partial.sidebarCollapsed;
+    }
+    if (typeof partial.defenderPromptDismissed === 'boolean') {
+      next.defenderPromptDismissed = partial.defenderPromptDismissed;
+    }
+    if (typeof partial.defenderPromptVersion === 'string' && partial.defenderPromptVersion.length <= 32) {
+      next.defenderPromptVersion = partial.defenderPromptVersion.trim();
     }
   }
   currentSettings = next;

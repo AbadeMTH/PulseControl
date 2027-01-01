@@ -231,7 +231,7 @@
 
   // Global App State
   const state = {
-    appInfo: { name: 'PulseControl', version: '2.7.9', isAdmin: false, dataDir: '' },
+    appInfo: { name: 'PulseControl', version: '2.7.10', isAdmin: false, dataDir: '' },
     settings: {
       dryRun: false,
       autoRestorePoint: true,
@@ -242,6 +242,7 @@
       theme: 'dark',
       sidebarCollapsed: false,
       defenderPromptDismissed: false,
+      defenderPromptVersion: '',
     },
     currentPage: 'dashboard',
     pageCleanup: null,
@@ -779,7 +780,7 @@
     }
 
     const verEl = document.getElementById('sidebarVersion');
-    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.9'}`;
+    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.10'}`;
 
     applySettingsToChrome();
     renderAdminBadge();
@@ -1070,17 +1071,24 @@
 
   async function maybeShowDefenderWelcomeModal() {
     try {
-      if (state.settings && state.settings.defenderPromptDismissed) return;
+      const currentVer = String((state.appInfo && state.appInfo.version) || '2.7.10').trim();
+      const s = state.settings || {};
+      // Só avalia na primeira instalação ou quando a versão instalada mudar (após atualização)
+      if (s.defenderPromptDismissed && s.defenderPromptVersion === currentVer) return;
       if (!window.pulse || typeof window.pulse.getDefenderStatus !== 'function') return;
 
-      const status = await window.pulse.getDefenderStatus();
+      const rawStatus = await window.pulse.getDefenderStatus();
+      const status = rawStatus && rawStatus.ok && rawStatus.data ? rawStatus.data : rawStatus;
       if (!status) return;
 
-      // Já liberado no Windows Defender → marca como concluído silenciosamente
+      // Já liberado no Windows Defender → marca esta versão como concluída silenciosamente
       if (status.excluded) {
-        await updateSettings({ defenderPromptDismissed: true });
+        await updateSettings({ defenderPromptDismissed: true, defenderPromptVersion: currentVer });
         return;
       }
+
+      // Marca como já exibido para esta versão (evita reaparecer ao reabrir, reiniciar PC ou clicar na bandeja)
+      await updateSettings({ defenderPromptDismissed: true, defenderPromptVersion: currentVer });
 
       const targetPath =
         Array.isArray(status.paths) && status.paths.length
@@ -1137,7 +1145,7 @@
 
           if (laterBtn) {
             laterBtn.addEventListener('click', async () => {
-              await updateSettings({ defenderPromptDismissed: true });
+              await updateSettings({ defenderPromptDismissed: true, defenderPromptVersion: currentVer });
               close();
               toast('Você pode adicionar ao Windows Defender quando quiser em Defender & IA.', 'info', 4200);
             });
@@ -1145,7 +1153,7 @@
 
           if (guideBtn) {
             guideBtn.addEventListener('click', async () => {
-              await updateSettings({ defenderPromptDismissed: true });
+              await updateSettings({ defenderPromptDismissed: true, defenderPromptVersion: currentVer });
               close();
               navigate('defender_ai');
             });
@@ -1158,9 +1166,10 @@
               addBtn.textContent = 'Adicionando ao Windows Defender...';
               if (feedback) feedback.classList.add('hidden');
               try {
-                const res = await window.pulse.allowAppInDefender();
-                if (res && res.ok) {
-                  await updateSettings({ defenderPromptDismissed: true });
+                const rawRes = await window.pulse.allowAppInDefender();
+                const res = rawRes && rawRes.ok && rawRes.data ? rawRes.data : rawRes;
+                if (res && res.ok !== false && (!rawRes || rawRes.ok !== false)) {
+                  await updateSettings({ defenderPromptDismissed: true, defenderPromptVersion: currentVer });
                   toast('PulseControl adicionado ao Windows Defender com sucesso!', 'success', 4500);
                   close();
                 } else {
@@ -1363,7 +1372,7 @@
   function openUpdateModal(info) {
     if (!info) return;
     const latest = info.latestVersion || '';
-    const current = info.currentVersion || state.appInfo.version || '2.7.9';
+    const current = info.currentVersion || state.appInfo.version || '2.7.10';
     const notes = String(info.releaseNotes || '').trim();
     const sizeText = info.assetSizeBytes ? formatBytes(info.assetSizeBytes) : '';
     const shaBadge = info.expectedSha256
@@ -1414,19 +1423,21 @@
       if (!data || !data.hasNotes || !data.patchNotes) return false;
 
       const pn = data.patchNotes;
-      const ver = pn.version || state.appInfo.version || '2.7.9';
+      const ver = pn.version || state.appInfo.version || '2.7.10';
       const fromVer = pn.fromVersion ? `v${pn.fromVersion} → ` : '';
 
       // Verifica se ainda precisa adicionar exclusão no Windows Defender
       let needsDefender = false;
       try {
         if (typeof window.pulse.getDefenderStatus === 'function') {
-          const defStatus = await window.pulse.getDefenderStatus();
+          const defRaw = await window.pulse.getDefenderStatus();
+          const defStatus = defRaw && defRaw.ok && defRaw.data ? defRaw.data : defRaw;
           if (defStatus && defStatus.excluded) {
-            await updateSettings({ defenderPromptDismissed: true });
+            await updateSettings({ defenderPromptDismissed: true, defenderPromptVersion: ver });
             needsDefender = false;
           } else if (defStatus && defStatus.excluded === false) {
             needsDefender = true;
+            await updateSettings({ defenderPromptDismissed: true, defenderPromptVersion: ver });
           }
         }
       } catch {
@@ -1468,9 +1479,10 @@
             defBtn.disabled = true;
             defBtn.textContent = 'Liberando no Defender...';
             try {
-              const r = await window.pulse.allowAppInDefender();
-              if (r && r.ok) {
-                await updateSettings({ defenderPromptDismissed: true });
+              const rawAllow = await window.pulse.allowAppInDefender();
+              const r = rawAllow && rawAllow.ok && rawAllow.data ? rawAllow.data : rawAllow;
+              if (r && r.ok !== false && (!rawAllow || rawAllow.ok !== false)) {
+                await updateSettings({ defenderPromptDismissed: true, defenderPromptVersion: ver });
                 toast('PulseControl liberado no Windows Defender!', 'success', 4000);
                 defBtn.classList.add('hidden');
                 if (defBox) {
