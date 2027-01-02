@@ -231,7 +231,7 @@
 
   // Global App State
   const state = {
-    appInfo: { name: 'PulseControl', version: '2.7.11', isAdmin: false, dataDir: '' },
+    appInfo: { name: 'PulseControl', version: '2.7.12', isAdmin: false, dataDir: '' },
     settings: {
       dryRun: false,
       autoRestorePoint: true,
@@ -780,7 +780,7 @@
     }
 
     const verEl = document.getElementById('sidebarVersion');
-    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.11'}`;
+    if (verEl) verEl.textContent = `v${state.appInfo.version || '2.7.12'}`;
 
     applySettingsToChrome();
     renderAdminBadge();
@@ -1071,7 +1071,7 @@
 
   async function maybeShowDefenderWelcomeModal() {
     try {
-      const currentVer = String((state.appInfo && state.appInfo.version) || '2.7.11').trim();
+      const currentVer = String((state.appInfo && state.appInfo.version) || '2.7.12').trim();
       const s = state.settings || {};
       // Só avalia na primeira instalação ou quando a versão instalada mudar (após atualização)
       if (s.defenderPromptDismissed && s.defenderPromptVersion === currentVer) return;
@@ -1372,7 +1372,7 @@
   function openUpdateModal(info) {
     if (!info) return;
     const latest = info.latestVersion || '';
-    const current = info.currentVersion || state.appInfo.version || '2.7.11';
+    const current = info.currentVersion || state.appInfo.version || '2.7.12';
     const notes = String(info.releaseNotes || '').trim();
     const sizeText = info.assetSizeBytes ? formatBytes(info.assetSizeBytes) : '';
     const shaBadge = info.expectedSha256
@@ -1423,7 +1423,7 @@
       if (!data || !data.hasNotes || !data.patchNotes) return false;
 
       const pn = data.patchNotes;
-      const ver = pn.version || state.appInfo.version || '2.7.11';
+      const ver = pn.version || state.appInfo.version || '2.7.12';
       const fromVer = pn.fromVersion ? `v${pn.fromVersion} → ` : '';
 
       // Verifica se ainda precisa adicionar exclusão no Windows Defender

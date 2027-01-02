@@ -770,10 +770,10 @@ test('autostart.js: TASK_NAME, escapeXml, buildTaskXml, and safe dryRun paths', 
   }
 });
 
-test('package.json: v2.7.11 version, requireAdministrator manifest, asarUnpack PawnIO, pulseUpdater, and NSIS custom installer include', () => {
+test('package.json: v2.7.12 version, requireAdministrator manifest, asarUnpack PawnIO, pulseUpdater, and NSIS custom installer include', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-  assert.equal(pkg.version, '2.7.11');
+  assert.equal(pkg.version, '2.7.12');
   assert.ok(Array.isArray(pkg.build?.asarUnpack) && pkg.build.asarUnpack.includes('src/backend/pawnio/**'));
   assert.equal(pkg.build?.win?.requestedExecutionLevel, 'requireAdministrator');
   assert.equal(pkg.build?.nsis?.include, 'build/installer.nsh');
@@ -1427,6 +1427,7 @@ test('v2.5.0 Complete Uninstaller safety denylist & 5-agent performance optimiza
 
   const clipsSrc = fs.readFileSync(path.join(BACKEND, 'clips.js'), 'utf8');
   assert.ok(clipsSrc.includes('winutil.getDataDir()'), 'clips.js encoder cache must use winutil.getDataDir()');
+  assert.ok(clipsSrc.includes('asetpts=PTS-STARTPTS') && clipsSrc.includes('normalize=0'), 'clips.js must reset audio PTS with asetpts=PTS-STARTPTS before amix so WASAPI system audio and dshow mic stay synced');
   const mainSrc = fs.readFileSync(path.join(SRC, 'main', 'main.js'), 'utf8');
   assert.ok(mainSrc.includes('!IS_TRAY_START || IS_SMOKE_TEST'), 'main.js must skip eager window creation in --tray mode');
   const appSrc = fs.readFileSync(path.join(SRC, 'renderer', 'app.js'), 'utf8');
@@ -1464,10 +1465,10 @@ test('v2.7.0 updater.js: HTTPS domain allowlist, semver comparison, filename val
   // Config contract
   const cfg = updater.getUpdaterConfig();
   assert.equal(cfg.provider, 'github');
-  assert.equal(cfg.currentVersion, '2.7.11');
+  assert.equal(cfg.currentVersion, '2.7.12');
   assert.equal(typeof cfg.configured, 'boolean');
 
-  // Auto-popup + silent update + formatted post-update Patch Notes (v2.7.11)
+  // Auto-popup + silent update + formatted post-update Patch Notes (v2.7.12)
   assert.equal(typeof updater.downloadUpdate, 'function');
   assert.equal(typeof updater.applyDownloadedUpdate, 'function');
   assert.equal(typeof updater.consumePendingPatchNotes, 'function');
