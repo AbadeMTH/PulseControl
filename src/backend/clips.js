@@ -1635,7 +1635,7 @@ function buildAudioFfmpegArgs(audioPrep) {
       ],
       filterAndCodecArgs: [
         '-filter_complex',
-        '[1:a]aresample=async=1:first_pts=0[a1];[2:a]aresample=async=1:first_pts=0[a2];[a1][a2]amix=inputs=2:duration=longest:dropout_transition=0,volume=2[aout]',
+        '[1:a]asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0[a1];[2:a]asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0[a2];[a1][a2]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[aout]',
         '-map', '0:v',
         '-map', '[aout]',
         '-c:a', 'aac',
@@ -1659,7 +1659,7 @@ function buildAudioFfmpegArgs(audioPrep) {
       filterAndCodecArgs: [
         '-map', '0:v',
         '-map', '1:a',
-        '-af', 'aresample=async=1:first_pts=0',
+        '-af', 'asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0',
         '-c:a', 'aac',
         '-b:a', '160k',
         '-ac', '2',
@@ -1718,7 +1718,7 @@ function buildDdaPipelineArgs(settings, displayBounds, audioPrep) {
       ],
       filterAndMapArgs: [
         '-filter_complex',
-        `${videoChain};[0:a]aresample=async=1:first_pts=0[a1];[1:a]aresample=async=1:first_pts=0[a2];[a1][a2]amix=inputs=2:duration=longest:dropout_transition=0,volume=2[aout]`,
+        `${videoChain};[0:a]asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0[a1];[1:a]asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0[a2];[a1][a2]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[aout]`,
         '-map', '[v]',
         '-map', '[aout]',
       ],
@@ -1738,7 +1738,7 @@ function buildDdaPipelineArgs(settings, displayBounds, audioPrep) {
       ],
       filterAndMapArgs: [
         '-filter_complex',
-        `${videoChain};[0:a]aresample=async=1:first_pts=0[aout]`,
+        `${videoChain};[0:a]asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0[aout]`,
         '-map', '[v]',
         '-map', '[aout]',
       ],
@@ -1757,7 +1757,7 @@ function buildDdaPipelineArgs(settings, displayBounds, audioPrep) {
       ],
       filterAndMapArgs: [
         '-filter_complex',
-        `${videoChain};[0:a]aresample=async=1:first_pts=0[aout]`,
+        `${videoChain};[0:a]asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0[aout]`,
         '-map', '[v]',
         '-map', '[aout]',
       ],
